@@ -6,8 +6,10 @@ import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   useWindowDimensions,
@@ -45,7 +47,65 @@ import { uid } from '@/utils/calc';
 import { atributoDe5etools } from '@/utils/montarFicha';
 import { bateBuscaBilingue } from '@/utils/traducao5e';
 
-type Categoria = 'talentos' | 'racas' | 'classes' | 'itens' | 'antecedentes' | 'bestiario';
+type Categoria = 'talentos' | 'racas' | 'classes' | 'itens' | 'antecedentes' | 'bestiario' | 'guias';
+
+const GUIAS_EXTERNOS: {
+  titulo: string;
+  categoria: string;
+  descricao: string;
+  url: string;
+  icone: keyof typeof Ionicons.glyphMap;
+}[] = [
+  {
+    titulo: '5e.tools (Portal Completo)',
+    categoria: 'Regras e Livros',
+    descricao: 'Referência completa de D&D 5e com classes, subclasses, magias, itens e bestiário.',
+    url: 'https://5e.tools/',
+    icone: 'library-outline',
+  },
+  {
+    titulo: '5e.tools: Referência Rápida de Combate',
+    categoria: 'Combate',
+    descricao: 'Resumo de ações em combate, movimento, cobertura, condições e descansos.',
+    url: 'https://5e.tools/quickreference.html',
+    icone: 'flash-outline',
+  },
+  {
+    titulo: '5e.tools: Escudo do Mestre',
+    categoria: 'Mestre',
+    descricao: 'Painel interativo com tabelas de CDs, preços, viagens e regras para Mestres.',
+    url: 'https://5e.tools/dmscreen.html',
+    icone: 'shield-half-outline',
+  },
+  {
+    titulo: 'RPGBOT (Guias de Classe e Builds)',
+    categoria: 'Guias de Personagem',
+    descricao: 'Análises práticas de como montar cada classe, subclasse, talentos e magias.',
+    url: 'https://rpgbot.net/dnd5/',
+    icone: 'school-outline',
+  },
+  {
+    titulo: 'Kobold Fight Club Plus',
+    categoria: 'Mestre',
+    descricao: 'Calculadora para montar e balancear encontros de combate por Nível de Desafio.',
+    url: 'https://koboldplus.club/',
+    icone: 'calculator-outline',
+  },
+  {
+    titulo: 'Donjon 5e (Geradores)',
+    categoria: 'Geradores',
+    descricao: 'Gere masmorras, tavernas, NPCs, nomes e tesouros aleatórios para a sessão.',
+    url: 'https://donjon.bin.sh/5e/',
+    icone: 'construct-outline',
+  },
+  {
+    titulo: 'D&D Beyond (Regras Básicas Oficiais)',
+    categoria: 'Oficial WotC',
+    descricao: 'Regras básicas gratuitas oficiais de D&D 5a Edição publicadas pela Wizards.',
+    url: 'https://www.dndbeyond.com/sources/dnd/basic-rules-2014',
+    icone: 'book-outline',
+  },
+];
 
 const ATALHOS: {
   id: Categoria | 'magias';
@@ -60,6 +120,7 @@ const ATALHOS: {
   { id: 'itens', titulo: 'Itens', sub: 'Equipamentos e itens mágicos', icone: 'cube' },
   { id: 'antecedentes', titulo: 'Antecedentes', sub: 'Backgrounds e benefícios', icone: 'compass' },
   { id: 'bestiario', titulo: 'Bestiário', sub: 'Monstros, feras e familiares', icone: 'paw' },
+  { id: 'guias', titulo: 'Guias e Links', sub: '5e.tools, RPGBOT, Donjon e mais', icone: 'link-outline' },
 ];
 
 const RARIDADES: { id: string; label: string }[] = [
@@ -445,7 +506,41 @@ export default function CompendioScreen() {
           </View>
         </View>
 
-        {loading ? (
+        {aba === 'guias' ? (
+          <ScrollView contentContainerStyle={{ padding: 12, paddingTop: 4, gap: 10 }}>
+            {GUIAS_EXTERNOS.filter((g) => {
+              const termo = q.trim().toLowerCase();
+              if (!termo) return true;
+              return (
+                g.titulo.toLowerCase().includes(termo) ||
+                g.descricao.toLowerCase().includes(termo) ||
+                g.categoria.toLowerCase().includes(termo)
+              );
+            }).map((g) => (
+              <Pressable key={g.url} onPress={() => void Linking.openURL(g.url)}>
+                <Card accent style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View
+                    style={{
+                      width: 42,
+                      height: 42,
+                      borderRadius: 12,
+                      backgroundColor: t.backgroundSelected,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}>
+                    <Ionicons name={g.icone} size={20} color={t.primary} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Label style={{ marginBottom: 0, color: t.primary }}>{g.categoria}</Label>
+                    <Txt bold style={{ fontSize: 15 }}>{g.titulo}</Txt>
+                    <Txt style={{ fontSize: 13, color: t.textSecondary }}>{g.descricao}</Txt>
+                  </View>
+                  <Ionicons name="open-outline" size={18} color={t.primary} />
+                </Card>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : loading ? (
           <ActivityIndicator style={{ marginTop: 32 }} color={t.primary} />
         ) : erro ? (
           <View style={{ padding: 16, gap: 12 }}>

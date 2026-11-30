@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -34,6 +35,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useFichaStore } from '@/store/useFichaStore';
 import { ATRIBUTOS, ATRIBUTO_NOMES, AtributoKey } from '@/types/ficha';
 import { fmt, modificador } from '@/utils/calc';
+import { ESTILOS_NOME, EstiloNome, gerarNomePersonagem } from '@/utils/geradorNomes';
 import { ARRAY_PADRAO, aplicarArrayPadrao, atributoDe5etools } from '@/utils/montarFicha';
 
 const PASSOS = ['Identidade', 'Raça e Classe', 'Atributos'];
@@ -46,6 +48,7 @@ export default function NovaFichaScreen() {
 
   const [passo, setPasso] = useState(0);
   const [nomePersonagem, setNomePersonagem] = useState('');
+  const [estiloNome, setEstiloNome] = useState<EstiloNome>('aleatorio');
   const [nomeJogador, setNomeJogador] = useState('');
   const [raca, setRaca] = useState<Race5e | null>(null);
   const [classe, setClasse] = useState<Class5e | null>(null);
@@ -197,14 +200,48 @@ export default function NovaFichaScreen() {
             <Card>
               <SectionTitle>Identidade</SectionTitle>
               <Label>Nome do personagem</Label>
-              <TextInput
-                style={[input, { marginBottom: 12 }]}
-                value={nomePersonagem}
-                onChangeText={setNomePersonagem}
-                placeholder="Ex.: Thorin Escudo de Carvalho"
-                placeholderTextColor={t.textSecondary}
-              />
-              <Label>Nome do jogador</Label>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                <TextInput
+                  style={[input, { flex: 1 }]}
+                  value={nomePersonagem}
+                  onChangeText={setNomePersonagem}
+                  placeholder="Ex.: Thorin Barbaferro"
+                  placeholderTextColor={t.textSecondary}
+                />
+                <Pressable
+                  onPress={() => setNomePersonagem(gerarNomePersonagem(estiloNome, nomePersonagem))}
+                  style={[styles.genBtn, { backgroundColor: t.primary }]}>
+                  <MaterialCommunityIcons name="dice-d20" size={18} color={t.onPrimary} />
+                  <Txt bold style={{ color: t.onPrimary, fontSize: 13 }}>
+                    Gerar
+                  </Txt>
+                </Pressable>
+              </View>
+              <View style={styles.styleChipsWrap}>
+                {ESTILOS_NOME.map((e) => {
+                  const ativo = estiloNome === e.id;
+                  return (
+                    <Pressable
+                      key={e.id}
+                      onPress={() => {
+                        setEstiloNome(e.id);
+                        setNomePersonagem(gerarNomePersonagem(e.id, nomePersonagem));
+                      }}
+                      style={[
+                        styles.styleChip,
+                        {
+                          borderColor: ativo ? t.primary : t.border,
+                          backgroundColor: ativo ? t.backgroundSelected : 'transparent',
+                        },
+                      ]}>
+                      <Txt bold={ativo} style={{ fontSize: 11, color: ativo ? t.primary : t.textSecondary }}>
+                        {e.label}
+                      </Txt>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Label style={{ marginTop: 12 }}>Nome do jogador</Label>
               <TextInput
                 style={input}
                 value={nomeJogador}
@@ -528,6 +565,16 @@ const styles = StyleSheet.create({
   steps: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 12 },
   bar: { height: 4, borderRadius: 2, alignSelf: 'stretch' },
   input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  genBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  styleChipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  styleChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
   info: { borderWidth: 1, borderRadius: 10, padding: 12, gap: 4 },
   modeRow: { flexDirection: 'row', gap: 6 },
   modePill: { flex: 1, borderWidth: 1.5, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
