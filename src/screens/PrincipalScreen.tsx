@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -19,6 +19,7 @@ import { AtributoCard } from '@/components/AtributoCard';
 import { CombatHeader } from '@/components/CombatHeader';
 import { LevelUpModal } from '@/components/LevelUpModal';
 import { ProficiencyRow } from '@/components/ProficiencyRow';
+import { Selector } from '@/components/selector';
 import {
   Button,
   Card,
@@ -33,6 +34,13 @@ import {
 } from '@/components/ficha-ui';
 import { DesktopBreakpoint, MaxContentWidth, MaxDesktopWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import {
+  Class5e,
+  Subclass5e,
+  listarClasses,
+  listarHabilidadesClasseESubclasse,
+  listarSubclasses,
+} from '@/services/5etools';
 import { alterarPv, descansoCurto, descansoLongo } from '@/store/acoesFicha';
 import { useDiceStore } from '@/store/useDiceStore';
 import { setField, useField } from '@/store/useFichaStore';
@@ -66,8 +74,69 @@ function Identidade() {
   const subclasse = useField<string>('subclasse');
   const multiclasse = useField<string>('multiclasse');
   const antecedente = useField<string>('antecedente');
+  const caracteristicas = useField<Caracteristica[]>('caracteristicas');
   const [levelUpOpen, setLevelUpOpen] = useState(false);
   const [editandoId, setEditandoId] = useState(false);
+  const [classesLista, setClassesLista] = useState<Class5e[] | null>(null);
+  const [subclassesLista, setSubclassesLista] = useState<Subclass5e[] | null>(null);
+  const [modoTextoClasse, setModoTextoClasse] = useState(false);
+
+  useEffect(() => {
+    if (!editandoId || classesLista) return;
+    listarClasses()
+      .then(setClassesLista)
+      .catch(() => setClassesLista([]));
+  }, [editandoId, classesLista]);
+
+  useEffect(() => {
+    if (!editandoId || !classe) return;
+    let vivo = true;
+    listarSubclasses(classe)
+      .then((lista) => {
+        if (vivo) setSubclassesLista(lista);
+      })
+      .catch(() => {
+        if (vivo) setSubclassesLista([]);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [editandoId, classe]);
+
+  const selecionarClasse = (c: Class5e | null) => {
+    if (!c) return;
+    setField('classe', c.name);
+    if (c.hd?.faces) setField('dadosVida.faces', c.hd.faces);
+    if (c.name.toLowerCase() !== (classe ?? '').toLowerCase()) {
+      setField('subclasse', '');
+      setSubclassesLista(null);
+    }
+  };
+
+  const selecionarSubclasse = async (s: Subclass5e | null) => {
+    if (!s) return;
+    setField('subclasse', s.name);
+    const habs = await listarHabilidadesClasseESubclasse({
+      className: classe || s.className,
+      classSource: s.classSource,
+      subclassName: s.name,
+      subclassShortName: s.shortName,
+      subclassSource: s.source,
+      nivel: nivel || 1,
+      incluirAnteriores: true,
+    }).catch(() => []);
+    if (habs.length > 0) {
+      const atuais = caracteristicas ?? [];
+      const novos = habs
+        .filter((h) => !atuais.some((a) => a.nome.trim().toLowerCase() === h.nome.trim().toLowerCase()))
+        .map((h) => ({ id: uid(), ...h }));
+      if (novos.length > 0) setField('caracteristicas', [...atuais, ...novos]);
+    }
+  };
+
+  const classeSel = classesLista?.find((c) => c.name.toLowerCase() === (classe ?? '').toLowerCase()) ?? null;
+  const subclasseSel =
+    subclassesLista?.find((s) => s.name.toLowerCase() === (subclasse ?? '').toLowerCase()) ?? null;
 
   return (
     <Card>
@@ -100,12 +169,53 @@ function Identidade() {
       {editandoId && !ro ? (
         <View style={{ marginTop: 10, gap: 8 }}>
           <FieldText path="titulo" label="Nome do Personagem" />
+          {!modoTextoClasse ? (
+            <>
+              <Selector<Class5e>
+                label="Classe (5etools)"
+                placeholder={classe || 'Selecionar Classe'}
+                items={classesLista}
+                loading={!classesLista}
+                value={classeSel}
+                onChange={selecionarClasse}
+                getKey={(c) => `${c.name}|${c.source}`}
+                getLabel={(c) => c.name}
+                getSub={(c) => `${c.source} · d${c.hd?.faces ?? '?'}`}
+              />
+              {classe ? (
+                <Selector<Subclass5e>
+                  label="Subclasse (5etools)"
+                  placeholder={subclasse || 'Selecionar Subclasse'}
+                  items={subclassesLista}
+                  loading={!subclassesLista}
+                  value={subclasseSel}
+                  onChange={selecionarSubclasse}
+                  getKey={(s) => `${s.name}|${s.source}|${s.classSource}`}
+                  getLabel={(s) => s.name}
+                  getSub={(s) => `${s.source} · ${s.className}`}
+                />
+              ) : null}
+              <Pressable onPress={() => setModoTextoClasse(true)} style={{ alignSelf: 'flex-start', paddingVertical: 2 }}>
+                <Txt style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>
+                  Ou digitar Classe / Subclasse Homebrew manualmente
+                </Txt>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <View style={styles.row}>
+                <FieldText path="classe" label="Classe" style={{ flex: 1 }} />
+                <FieldText path="subclasse" label="Subclasse" placeholder="Opcional" style={{ flex: 1 }} />
+              </View>
+              <Pressable onPress={() => setModoTextoClasse(false)} style={{ alignSelf: 'flex-start', paddingVertical: 2 }}>
+                <Txt style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>
+                  Voltar para seletor oficial (5etools)
+                </Txt>
+              </Pressable>
+            </>
+          )}
           <View style={styles.row}>
-            <FieldText path="classe" label="Classe" style={{ flex: 1 }} />
             <FieldText path="raca" label="Raça" style={{ flex: 1 }} />
-          </View>
-          <View style={styles.row}>
-            <FieldText path="subclasse" label="Subclasse" placeholder="Opcional" style={{ flex: 1 }} />
             <FieldText path="antecedente" label="Antecedente" placeholder="Opcional" style={{ flex: 1 }} />
           </View>
           <FieldText path="multiclasse" label="Multiclasse (opcional)" placeholder="Ex.: Guerreiro 2" />

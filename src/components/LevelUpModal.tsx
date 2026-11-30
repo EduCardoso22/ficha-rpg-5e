@@ -40,6 +40,7 @@ function LevelUpContent({ onClose }: { onClose: () => void }) {
   const [subclasse, setSubclasse] = useState(ficha?.subclasse ?? '');
   const [subclasseSel, setSubclasseSel] = useState<Subclass5e | null>(null);
   const [subclasses, setSubclasses] = useState<Subclass5e[] | null>(null);
+  const [subclasseHomebrew, setSubclasseHomebrew] = useState(false);
   const [multiclasse, setMulticlasse] = useState(ficha?.multiclasse ?? '');
   const [salvando, setSalvando] = useState(false);
 
@@ -192,33 +193,54 @@ function LevelUpContent({ onClose }: { onClose: () => void }) {
 
           <Card>
             <SectionTitle>2. Subclasse e Multiclasse (Opcional)</SectionTitle>
-            {ficha.classe ? (
-              <Selector<Subclass5e>
-                label="Selecionar Subclasse Oficial (5etools)"
-                placeholder="Selecione uma subclasse..."
-                items={subclasses}
-                loading={!subclasses}
-                value={subclasseSel}
-                onChange={(s) => {
-                  setSubclasseSel(s);
-                  if (s) setSubclasse(s.name);
-                }}
-                getKey={(s) => `${s.name}|${s.source}|${s.classSource}`}
-                getLabel={(s) => s.name}
-                getSub={(s) => `${s.source} · ${s.className}`}
-              />
-            ) : null}
-            <Label>Ou digite Subclasse Homebrew / Personalizada:</Label>
-            <TextInput
-              value={subclasse}
-              onChangeText={(v) => {
-                setSubclasse(v);
-                if (subclasseSel && v !== subclasseSel.name) setSubclasseSel(null);
-              }}
-              placeholder="Ex.: Mestre de Batalha, Escola de Evocação..."
-              placeholderTextColor={t.textSecondary}
-              style={[inputStyle, { marginBottom: 10 }]}
-            />
+            {ficha.classe && !subclasseHomebrew ? (
+              <>
+                <Selector<Subclass5e>
+                  label="Subclasse / Arquétipo (5etools)"
+                  placeholder={subclasse || 'Selecionar subclasse...'}
+                  items={subclasses}
+                  loading={!subclasses}
+                  value={subclasseSel}
+                  onChange={(s) => {
+                    setSubclasseSel(s);
+                    if (s) setSubclasse(s.name);
+                  }}
+                  getKey={(s) => `${s.name}|${s.source}|${s.classSource}`}
+                  getLabel={(s) => s.name}
+                  getSub={(s) => `${s.source} · ${s.className}`}
+                />
+                <Pressable
+                  onPress={() => setSubclasseHomebrew(true)}
+                  style={{ alignSelf: 'flex-start', marginBottom: 10 }}>
+                  <Txt style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>
+                    Ou digitar Subclasse Homebrew manualmente
+                  </Txt>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Label>Subclasse Homebrew / Personalizada</Label>
+                <TextInput
+                  value={subclasse}
+                  onChangeText={(v) => {
+                    setSubclasse(v);
+                    if (subclasseSel && v !== subclasseSel.name) setSubclasseSel(null);
+                  }}
+                  placeholder="Ex.: Mestre de Batalha, Escola de Evocação..."
+                  placeholderTextColor={t.textSecondary}
+                  style={[inputStyle, { marginBottom: 6 }]}
+                />
+                {ficha.classe ? (
+                  <Pressable
+                    onPress={() => setSubclasseHomebrew(false)}
+                    style={{ alignSelf: 'flex-start', marginBottom: 10 }}>
+                    <Txt style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>
+                      Voltar para seletor oficial (5etools)
+                    </Txt>
+                  </Pressable>
+                ) : null}
+              </>
+            )}
             <Label>Multiclasse (se possuir níveis em outra classe)</Label>
             <TextInput
               value={multiclasse}
