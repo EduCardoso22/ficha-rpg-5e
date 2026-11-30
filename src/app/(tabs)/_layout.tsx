@@ -10,6 +10,7 @@ import { useDiceStore } from '@/store/useDiceStore';
 
 const NAV_ITEMS = [
   { key: 'index', path: '/(tabs)' as const, labelDesktop: 'Galeria de Heróis', labelMobile: 'Minhas Fichas', subMobile: 'Salão da Companhia' },
+  { key: 'mesa', path: '/(tabs)/mesa' as const, labelDesktop: 'Mesa de RPG', labelMobile: 'Mesa de RPG', subMobile: 'Combate, Loot e Escudo' },
   { key: 'compendio', path: '/(tabs)/compendio' as const, labelDesktop: 'Compêndio & Guias', labelMobile: 'Compêndio', subMobile: '5etools + Guias' },
   { key: 'perfil', path: '/(tabs)/perfil' as const, labelDesktop: 'Perfil e Temas', labelMobile: 'Perfil e Temas', subMobile: 'Configurações da conta' },
 ];
@@ -22,11 +23,13 @@ export default function MainTabsLayout() {
   const isDesktop = width >= DesktopBreakpoint;
   const codigoMesa = useDiceStore((s) => s.codigoMesa);
 
-  const abaAtiva = pathname.includes('/compendio')
-    ? 'compendio'
-    : pathname.includes('/perfil')
-      ? 'perfil'
-      : 'index';
+  const abaAtiva = pathname.includes('/mesa')
+    ? 'mesa'
+    : pathname.includes('/compendio')
+      ? 'compendio'
+      : pathname.includes('/perfil')
+        ? 'perfil'
+        : 'index';
 
   const metaMobile = NAV_ITEMS.find((i) => i.key === abaAtiva) ?? NAV_ITEMS[0];
 
@@ -133,6 +136,15 @@ export default function MainTabsLayout() {
             title: 'Fichas',
             tabBarIcon: ({ color, size }) => (
               <MaterialCommunityIcons name="dice-d20" color={color as string} size={size} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="mesa"
+          options={{
+            title: 'Mesa',
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="shield-half" color={color as string} size={size} />
             ),
           }}
         />

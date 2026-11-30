@@ -20,6 +20,12 @@
     },
     "web": {
       "output": "single",
+      "name": "Fichas D&D",
+      "shortName": "Fichas D&D",
+      "lang": "pt-BR",
+      "themeColor": "#090D16",
+      "backgroundColor": "#090D16",
+      "display": "standalone",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

@@ -24,6 +24,9 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
+      - name: Gerar tipos de rotas do Expo Router
+        run: npx expo customize tsconfig.json
+
       - name: Verificar tipos (TypeScript)
         run: npx tsc --noEmit
 

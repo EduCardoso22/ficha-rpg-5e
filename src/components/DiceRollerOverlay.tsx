@@ -100,6 +100,8 @@ export function DiceRollerOverlay() {
     historico,
     bandejaAberta,
     alertaConcentracao,
+    efeitosAtivos,
+    toggleEfeitos,
     rolarD20,
     rolarFormula,
     fecharBanner,
@@ -186,8 +188,15 @@ export function DiceRollerOverlay() {
                     <MaterialCommunityIcons name="dice-d20" size={22} color={corResultado} />
                     <Txt bold numberOfLines={2} style={{ fontSize: 17, flex: 1 }}>
                       {ultima.titulo}
+                      {ultima.oculta ? ' (Oculta)' : ''}
                     </Txt>
                   </View>
+                  <IconButton
+                    name={efeitosAtivos ? 'volume-high-outline' : 'volume-mute-outline'}
+                    size={20}
+                    color={efeitosAtivos ? t.primary : t.textSecondary}
+                    onPress={toggleEfeitos}
+                  />
                   <IconButton name="close" size={22} onPress={fecharBanner} />
                 </View>
 

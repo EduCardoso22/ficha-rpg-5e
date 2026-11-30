@@ -1,0 +1,1065 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { DiceRollerOverlay } from '@/components/DiceRollerOverlay';
+import { Button, Card, IconButton, Label, SectionTitle, Txt } from '@/components/ficha-ui';
+import { Selector } from '@/components/selector';
+import { TutorialTarget } from '@/components/TutorialTarget';
+import { DesktopBreakpoint, Fonts, MaxContentWidth, MaxDesktopWidth } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { Monster5e, listarMonstros, resumoMonstro } from '@/services/5etools';
+import { atualizarCampos } from '@/services/fichas';
+import { atualizarCamposLocal } from '@/services/fichasLocal';
+import { LootMesaItem, estadoSaudeMonstro } from '@/services/mesa';
+import { useAuthStore } from '@/store/useAuthStore';
+import { useDiceStore } from '@/store/useDiceStore';
+import { useFichasListStore } from '@/store/useFichasListStore';
+import { Ficha } from '@/types/ficha';
+import { cdMagia, fmt, iniciativa, intuicaoPassiva, modificador, percepcaoPassiva, uid } from '@/utils/calc';
+
+const DADOS_RAPIDOS = [4, 6, 8, 10, 12, 20, 100];
+
+function EscudoGrupoCard({ ficha }: { ficha: Ficha }) {
+  const t = useTheme();
+  const razao = ficha.pv.total > 0 ? ficha.pv.atual / ficha.pv.total : 0;
+  const corPv = razao <= 0.25 ? t.danger : razao <= 0.5 ? '#38BDF8' : t.success;
+  const cd = cdMagia(ficha);
+
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/ficha/[id]', params: { id: ficha.id } })}
+      style={[styles.dmCard, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+      <View style={styles.dmHead}>
+        <View style={{ flex: 1 }}>
+          <Txt serif bold style={{ fontSize: 16 }} numberOfLines={1}>
+            {ficha.titulo || 'Sem nome'}
+          </Txt>
+          <Label style={{ marginBottom: 0 }}>
+            {[ficha.raca, ficha.classe, `Nv ${ficha.nivel}`].filter(Boolean).join(' · ')}
+          </Label>
+        </View>
+        {ficha.inspiracao ? <Ionicons name="sparkles" size={16} color={t.primary} /> : null}
+      </View>
+
+      <View style={{ marginVertical: 6 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 3 }}>
+          <Label style={{ marginBottom: 0 }}>PV</Label>
+          <Text style={{ color: corPv, fontFamily: Fonts.mono, fontWeight: '800', fontSize: 14 }}>
+            {ficha.pv.atual}/{ficha.pv.total}
+            {ficha.pv.temp > 0 ? ` (+${ficha.pv.temp})` : ''}
+          </Text>
+        </View>
+        <View style={[styles.dmBar, { backgroundColor: t.backgroundSelected }]}>
+          <View style={{ width: `${Math.min(100, razao * 100)}%`, height: '100%', backgroundColor: corPv }} />
+        </View>
+      </View>
+
+      <View style={styles.dmStatsGrid}>
+        <View style={[styles.dmStatBox, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
+          <Txt mono bold>{ficha.ca}</Txt>
+          <Label style={{ marginBottom: 0, fontSize: 9 }}>CA</Label>
+        </View>
+        <View style={[styles.dmStatBox, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
+          <Txt mono bold>{fmt(iniciativa(ficha))}</Txt>
+          <Label style={{ marginBottom: 0, fontSize: 9 }}>Inic.</Label>
+        </View>
+        <View style={[styles.dmStatBox, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
+          <Txt mono bold>{percepcaoPassiva(ficha)}</Txt>
+          <Label style={{ marginBottom: 0, fontSize: 9 }}>Percep. P.</Label>
+        </View>
+        <View style={[styles.dmStatBox, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
+          <Txt mono bold>{intuicaoPassiva(ficha)}</Txt>
+          <Label style={{ marginBottom: 0, fontSize: 9 }}>Intui. P.</Label>
+        </View>
+        {cd > 0 ? (
+          <View style={[styles.dmStatBox, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
+            <Txt mono bold>{cd}</Txt>
+            <Label style={{ marginBottom: 0, fontSize: 9 }}>CD Magia</Label>
+          </View>
+        ) : null}
+      </View>
+
+      {ficha.concentrando ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 }}>
+          <Ionicons name="flash" size={13} color={t.primary} />
+          <Text style={{ color: t.primary, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
+            Conc: {ficha.concentrando}
+          </Text>
+        </View>
+      ) : null}
+      {(ficha.condicoes?.length ?? 0) > 0 || (ficha.exaustao ?? 0) > 0 ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+          <Ionicons name="warning-outline" size={13} color={t.danger} />
+          <Text style={{ color: t.danger, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
+            {[...(ficha.condicoes ?? []), (ficha.exaustao ?? 0) > 0 ? `Exaustão ${ficha.exaustao}` : ''].filter(Boolean).join(', ')}
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+export default function MesaScreen() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= DesktopBreakpoint;
+  const user = useAuthStore((s) => s.user)!;
+  const { minhas, compartilhadas, start } = useFichasListStore();
+
+  const {
+    codigoMesa,
+    dadosMesa,
+    efeitosAtivos,
+    rolagemOculta,
+    fichaAtivaMesaId,
+    historico,
+    toggleEfeitos,
+    setRolagemOculta,
+    setFichaAtivaMesaId,
+    conectarMesa,
+    desconectarMesa,
+    adicionarIniciativaManual,
+    alterarPvIniciativaMesa,
+    removerIniciativaMesa,
+    avancarTurnoMesa,
+    limparIniciativasMesa,
+    adicionarLootNaMesa,
+    marcarLootColetado,
+    limparLootColetados,
+    rolarD20,
+    rolarFormula,
+  } = useDiceStore();
+
+  const [papelMesa, setPapelMesa] = useState<'jogador' | 'mestre'>('jogador');
+  const [abaMesa, setAbaMesa] = useState<'combate' | 'loot' | 'escudo'>('combate');
+  const [inputMesa, setInputMesa] = useState(codigoMesa ?? '');
+
+  // Campos de Monstros / Iniciativa (Mestre)
+  const [nomeMonstro, setNomeMonstro] = useState('');
+  const [iniMonstro, setIniMonstro] = useState('12');
+  const [pvMonstro, setPvMonstro] = useState('30');
+  const [caMonstro, setCaMonstro] = useState('14');
+  const [monstros5e, setMonstros5e] = useState<Monster5e[] | null>(null);
+  const [mostrarBestiario, setMostrarBestiario] = useState(false);
+
+  // Campos de Bau de Loot (Mestre)
+  const [tipoLoot, setTipoLoot] = useState<'moeda' | 'item'>('moeda');
+  const [moedaLoot, setMoedaLoot] = useState<'po' | 'pp' | 'pc'>('po');
+  const [qtdLoot, setQtdLoot] = useState('50');
+  const [nomeLoot, setNomeLoot] = useState('');
+  const [descLoot, setDescLoot] = useState('');
+
+  useEffect(() => {
+    if (minhas.length === 0) {
+      start(user.uid, user.email ?? '');
+    }
+  }, [user.uid, user.email, minhas.length, start]);
+
+  useEffect(() => {
+    if (!fichaAtivaMesaId && minhas.length > 0) {
+      setFichaAtivaMesaId(minhas[0].id);
+    }
+  }, [fichaAtivaMesaId, minhas, setFichaAtivaMesaId]);
+
+  useEffect(() => {
+    if (mostrarBestiario && !monstros5e) {
+      listarMonstros()
+        .then(setMonstros5e)
+        .catch(() => setMonstros5e([]));
+    }
+  }, [mostrarBestiario, monstros5e]);
+
+  const fichaAtiva = minhas.find((f) => f.id === fichaAtivaMesaId) ?? minhas[0] ?? null;
+  const todasFichasGrupo = [...compartilhadas, ...minhas];
+
+  const avisar = (titulo: string, msg: string) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') window.alert(`${titulo}: ${msg}`);
+    else Alert.alert(titulo, msg);
+  };
+
+  const copiarCodigoSala = async () => {
+    if (!codigoMesa) return;
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+      await navigator.clipboard.writeText(codigoMesa);
+      window.alert(`Código ${codigoMesa} copiado!`);
+    } else {
+      await Share.share({ message: `Entre na nossa sala no Fichas D&D com o código: ${codigoMesa}` });
+    }
+  };
+
+  const adicionarMonstroBestiario = async (m: Monster5e | null) => {
+    if (!m) return;
+    const rm = resumoMonstro(m);
+    const modDes = modificador(m.dex ?? 10);
+    const iniRolada = 1 + Math.floor(Math.random() * 20) + modDes;
+    await adicionarIniciativaManual(m.name, iniRolada, {
+      ehMonstro: true,
+      pvTotal: rm.pv,
+      ca: rm.ca,
+    });
+    setMostrarBestiario(false);
+  };
+
+  const coletarLoot = async (loot: LootMesaItem) => {
+    if (!fichaAtiva) {
+      avisar('Sem ficha selecionada', 'Crie ou selecione um personagem acima para receber o loot.');
+      return;
+    }
+
+    try {
+      const gravar = fichaAtiva.id.startsWith('local-') ? atualizarCamposLocal : atualizarCampos;
+      if (loot.tipo === 'moeda') {
+        const chave = loot.moeda ?? 'po';
+        const atualMoeda = fichaAtiva.moedas?.[chave] ?? 0;
+        await gravar(fichaAtiva.id, { [`moedas.${chave}`]: atualMoeda + loot.quantidade });
+      } else {
+        const itensAtuais = fichaAtiva.itensEquipamento ?? [];
+        await gravar(fichaAtiva.id, {
+          itensEquipamento: [
+            ...itensAtuais,
+            {
+              id: uid(),
+              nome: loot.nome,
+              qtd: String(loot.quantidade || 1),
+              descricao: loot.descricao,
+            },
+          ],
+        });
+      }
+      await marcarLootColetado(loot.id, fichaAtiva.titulo || 'Aventureiro');
+    } catch (e) {
+      avisar('Erro ao coletar', (e as Error).message);
+    }
+  };
+
+  const criarSalaAleatoria = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let sufixo = '';
+    for (let i = 0; i < 4; i++) sufixo += chars[Math.floor(Math.random() * chars.length)];
+    const gerado = `MESA-${sufixo}`;
+    setInputMesa(gerado);
+    conectarMesa(gerado);
+  };
+
+  const inputStyle = [styles.input, { borderColor: t.border, backgroundColor: t.input, color: t.text }];
+
+  return (
+    <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: t.background }}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          padding: 14,
+          paddingBottom: insets.bottom + 84,
+          width: '100%',
+          maxWidth: isDesktop ? MaxDesktopWidth : MaxContentWidth,
+          alignSelf: 'center',
+          gap: 14,
+        }}>
+        {/* CABECALHO DE CONEXAO E PAPEL NA SESSAO */}
+        <Card>
+          <View style={isDesktop ? styles.topRowDesktop : styles.topColMobile}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Label style={{ color: t.primary, marginBottom: 0 }}>SESSÃO MULTIPLAYER EM TEMPO REAL</Label>
+              <Txt serif bold style={{ fontSize: isDesktop ? 24 : 20 }}>
+                {codigoMesa ? `Sala ${codigoMesa}` : 'Mesa de RPG'}
+              </Txt>
+              <Txt style={{ color: t.textSecondary, fontSize: 13 }}>
+                Iniciativa compartilhada, monstros com PV oculto, baú de recompensas e rolagens ao vivo.
+              </Txt>
+            </View>
+
+            <TutorialTarget
+              id="mesa-conexao"
+              style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <TextInput
+                value={codigoMesa ?? inputMesa}
+                editable={!codigoMesa}
+                onChangeText={setInputMesa}
+                placeholder="Ex.: MESA-D20"
+                placeholderTextColor={t.textSecondary}
+                autoCapitalize="characters"
+                style={[inputStyle, { minWidth: 150 }]}
+              />
+              {codigoMesa ? (
+                <>
+                  <Button title="Copiar" icon="copy-outline" variant="ghost" onPress={copiarCodigoSala} />
+                  <Button title="Sair" variant="danger" onPress={desconectarMesa} />
+                </>
+              ) : (
+                <>
+                  <Button
+                    title="Entrar"
+                    icon="enter-outline"
+                    onPress={() => conectarMesa(inputMesa)}
+                    disabled={!inputMesa.trim()}
+                  />
+                  <Button title="Criar Sala" icon="add-circle-outline" variant="ghost" onPress={criarSalaAleatoria} />
+                </>
+              )}
+            </TutorialTarget>
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: t.border }]} />
+
+          {/* Papel na Sessao + Som + Rolagem Oculta */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {(['jogador', 'mestre'] as const).map((p) => {
+                const ativo = papelMesa === p;
+                return (
+                  <Pressable
+                    key={p}
+                    onPress={() => {
+                      setPapelMesa(p);
+                      if (p === 'jogador') setRolagemOculta(false);
+                    }}
+                    style={[
+                      styles.rolePill,
+                      {
+                        borderColor: ativo ? t.primary : t.border,
+                        backgroundColor: ativo ? t.primary : t.backgroundSelected,
+                      },
+                    ]}>
+                    <Ionicons
+                      name={p === 'mestre' ? 'shield-half' : 'person'}
+                      size={14}
+                      color={ativo ? t.onPrimary : t.text}
+                    />
+                    <Text style={{ color: ativo ? t.onPrimary : t.text, fontWeight: '700', fontSize: 12.5 }}>
+                      {p === 'mestre' ? 'Visão do Mestre' : 'Visão de Jogador'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <Pressable
+                onPress={toggleEfeitos}
+                style={[
+                  styles.rolePill,
+                  {
+                    borderColor: efeitosAtivos ? t.primary : t.border,
+                    backgroundColor: t.backgroundSelected,
+                  },
+                ]}>
+                <Ionicons
+                  name={efeitosAtivos ? 'volume-high-outline' : 'volume-mute-outline'}
+                  size={15}
+                  color={efeitosAtivos ? t.primary : t.textSecondary}
+                />
+                <Text style={{ color: efeitosAtivos ? t.text : t.textSecondary, fontWeight: '700', fontSize: 12 }}>
+                  {efeitosAtivos ? 'Som/Vibração Ativos' : 'Mudo'}
+                </Text>
+              </Pressable>
+
+              {papelMesa === 'mestre' ? (
+                <Pressable
+                  onPress={() => setRolagemOculta(!rolagemOculta)}
+                  style={[
+                    styles.rolePill,
+                    {
+                      borderColor: rolagemOculta ? t.primary : t.border,
+                      backgroundColor: rolagemOculta ? t.primary : t.backgroundSelected,
+                    },
+                  ]}>
+                  <Ionicons
+                    name={rolagemOculta ? 'eye-off' : 'eye-outline'}
+                    size={15}
+                    color={rolagemOculta ? t.onPrimary : t.text}
+                  />
+                  <Text style={{ color: rolagemOculta ? t.onPrimary : t.text, fontWeight: '700', fontSize: 12 }}>
+                    {rolagemOculta ? 'Rolagem Oculta: ON' : 'Rolagem Oculta: OFF'}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+
+          {/* Seletor de Personagem Ativo do Jogador */}
+          {papelMesa === 'jogador' && minhas.length > 0 ? (
+            <View style={{ marginTop: 12, gap: 6 }}>
+              <Label style={{ marginBottom: 0 }}>Seu Personagem Ativo na Mesa (recebe Loot e assina rolagens)</Label>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {minhas.map((f) => {
+                  const sel = f.id === (fichaAtiva?.id ?? '');
+                  return (
+                    <Pressable
+                      key={f.id}
+                      onPress={() => setFichaAtivaMesaId(f.id)}
+                      style={[
+                        styles.charChip,
+                        {
+                          borderColor: sel ? t.primary : t.border,
+                          backgroundColor: sel ? t.backgroundSelected : 'transparent',
+                        },
+                      ]}>
+                      <Txt bold={sel} style={{ fontSize: 13, color: sel ? t.primary : t.text }}>
+                        {f.titulo} (Nv {f.nivel})
+                      </Txt>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {/* Barra Rapida de Dados */}
+          <View style={{ marginTop: 12, gap: 6 }}>
+            <Label style={{ marginBottom: 0 }}>Rolagem Rápida na Mesa</Label>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {papelMesa === 'jogador' && fichaAtiva ? (
+                <Pressable
+                  onPress={() =>
+                    rolarD20('Iniciativa', iniciativa(fichaAtiva), 'normal', {
+                      nomePersonagem: fichaAtiva.titulo,
+                    })
+                  }
+                  style={[styles.quickDie, { backgroundColor: t.primary, borderColor: t.primary, paddingHorizontal: 14 }]}>
+                  <Text style={{ color: t.onPrimary, fontWeight: '800', fontSize: 13 }}>
+                    Iniciativa ({fmt(iniciativa(fichaAtiva))})
+                  </Text>
+                </Pressable>
+              ) : null}
+              {DADOS_RAPIDOS.map((faces) => (
+                <Pressable
+                  key={faces}
+                  onPress={() => {
+                    if (faces === 20) {
+                      rolarD20('Rolagem d20', 0, 'normal', {
+                        nomePersonagem: papelMesa === 'mestre' ? 'Mestre' : fichaAtiva?.titulo,
+                      });
+                    } else {
+                      rolarFormula(`Rolagem d${faces}`, `1d${faces}`);
+                    }
+                  }}
+                  style={[styles.quickDie, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
+                  <Txt mono bold style={{ fontSize: 13 }}>d{faces}</Txt>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </Card>
+
+        {/* SUB-ABAS DA MESA */}
+        <View style={[styles.subTabsBar, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+          {(
+            [
+              { id: 'combate', label: 'Combate e Feed', icone: 'flash-outline' },
+              {
+                id: 'loot',
+                label: `Baú de Loot (${(dadosMesa?.loot ?? []).filter((l) => !l.coletadoPor).length})`,
+                icone: 'Recording-outline' as keyof typeof Ionicons.glyphMap,
+              },
+              { id: 'escudo', label: `Escudo (${todasFichasGrupo.length})`, icone: 'shield-half-outline' },
+            ] as const
+          ).map((ab) => {
+            const ativo = abaMesa === ab.id;
+            const iconeReal: keyof typeof Ionicons.glyphMap =
+              ab.id === 'loot' ? 'cube-outline' : ab.icone;
+            return (
+              <Pressable
+                key={ab.id}
+                onPress={() => setAbaMesa(ab.id)}
+                style={[styles.subTabBtn, ativo && { backgroundColor: t.primary }]}>
+                <Ionicons name={iconeReal} size={15} color={ativo ? t.onPrimary : t.textSecondary} />
+                <Text style={{ color: ativo ? t.onPrimary : t.textSecondary, fontWeight: '700', fontSize: 12.5 }}>
+                  {ab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* ================= ABA 1: COMBATE & FEED ================= */}
+        {abaMesa === 'combate' ? (
+          <View style={isDesktop ? styles.cols2 : styles.mobileStack}>
+            {/* Coluna Esquerda: Ordem de Iniciativa e Monstros */}
+            <View style={isDesktop ? { flex: 1.25 } : undefined}>
+              <Card>
+                <SectionTitle
+                  right={
+                    codigoMesa && dadosMesa ? (
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <Pressable
+                          onPress={() => void avancarTurnoMesa()}
+                          style={[styles.smallBtn, { backgroundColor: t.primary }]}>
+                          <Text style={{ color: t.onPrimary, fontSize: 11.5, fontWeight: '800' }}>Próximo Turno</Text>
+                        </Pressable>
+                        {papelMesa === 'mestre' && dadosMesa.iniciativas.length > 0 ? (
+                          <Pressable
+                            onPress={() => void limparIniciativasMesa()}
+                            style={[styles.smallBtn, { backgroundColor: t.backgroundSelected }]}>
+                            <Text style={{ color: t.danger, fontSize: 11.5, fontWeight: '700' }}>Limpar</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    ) : undefined
+                  }>
+                  Ordem de Iniciativa
+                </SectionTitle>
+
+                {!codigoMesa ? (
+                  <Txt style={{ color: t.textSecondary, fontSize: 13.5 }}>
+                    Conecte ou crie uma sala no topo para ativar a fila de combate sincronizada.
+                  </Txt>
+                ) : (dadosMesa?.iniciativas ?? []).length === 0 ? (
+                  <Txt style={{ color: t.textSecondary, fontSize: 13.5 }}>
+                    Nenhum combatente na fila ainda. Os jogadores entram automaticamente ao clicar em Iniciativa.
+                  </Txt>
+                ) : (
+                  <View style={{ gap: 8 }}>
+                    {(dadosMesa?.iniciativas ?? []).map((item, idx) => {
+                      const ativo = idx === (dadosMesa?.turnoIdx ?? 0);
+                      const saude = estadoSaudeMonstro(item.pvAtual, item.pvTotal);
+                      const corSaude =
+                        saude.nivel === 'derrotado'
+                          ? t.textSecondary
+                          : saude.nivel === 'critico'
+                            ? t.danger
+                            : saude.nivel === 'ferido'
+                              ? '#38BDF8'
+                              : t.success;
+
+                      return (
+                        <View
+                          key={item.id}
+                          style={[
+                            styles.combatRow,
+                            {
+                              borderColor: ativo ? t.primary : t.border,
+                              backgroundColor: ativo ? t.backgroundSelected : t.input,
+                            },
+                          ]}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                            <View style={[styles.iniValBox, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+                              <Txt mono bold style={{ color: ativo ? t.primary : t.text, fontSize: 15 }}>
+                                {item.valor}
+                              </Txt>
+                            </View>
+
+                            <View style={{ flex: 1 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                {ativo ? <Ionicons name="play" size={13} color={t.primary} /> : null}
+                                <Txt bold style={{ fontSize: 15 }}>{item.nome}</Txt>
+                                {item.ehMonstro ? (
+                                  <View style={[styles.tagPill, { backgroundColor: 'rgba(244,63,94,0.15)' }]}>
+                                    <Text style={{ color: t.danger, fontSize: 10.5, fontWeight: '800' }}>Criatura</Text>
+                                  </View>
+                                ) : null}
+                              </View>
+
+                              {/* PV Exato apenas para o Mestre; Estado Descritivo para Jogadores */}
+                              {item.ehMonstro && item.pvTotal !== undefined ? (
+                                papelMesa === 'mestre' ? (
+                                  <Text style={{ color: corSaude, fontFamily: Fonts.mono, fontSize: 12, fontWeight: '700', marginTop: 2 }}>
+                                    PV {item.pvAtual ?? item.pvTotal}/{item.pvTotal}
+                                    {item.ca ? ` · CA ${item.ca}` : ''} ({saude.texto})
+                                  </Text>
+                                ) : (
+                                  <Text style={{ color: corSaude, fontSize: 12, fontWeight: '700', marginTop: 2 }}>
+                                    Estado: {saude.texto}
+                                  </Text>
+                                )
+                              ) : null}
+                            </View>
+
+                            {papelMesa === 'mestre' ? (
+                              <IconButton
+                                name="close-circle-outline"
+                                size={19}
+                                color={t.textSecondary}
+                                onPress={() => void removerIniciativaMesa(item.id)}
+                              />
+                            ) : null}
+                          </View>
+
+                          {/* Controles de PV do Monstro Exclusivos para o Mestre */}
+                          {papelMesa === 'mestre' && item.ehMonstro && item.pvTotal !== undefined ? (
+                            <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                              {[-5, -1, 1, 5].map((delta) => (
+                                <Pressable
+                                  key={delta}
+                                  onPress={() => void alterarPvIniciativaMesa(item.id, delta)}
+                                  style={[
+                                    styles.hpStepBtn,
+                                    {
+                                      borderColor: delta < 0 ? t.danger : t.success,
+                                      backgroundColor: t.backgroundElement,
+                                    },
+                                  ]}>
+                                  <Text
+                                    style={{
+                                      color: delta < 0 ? t.danger : t.success,
+                                      fontFamily: Fonts.mono,
+                                      fontWeight: '800',
+                                      fontSize: 12,
+                                    }}>
+                                    {delta > 0 ? `+${delta}` : delta}
+                                  </Text>
+                                </Pressable>
+                              ))}
+                            </View>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {/* Painel do Mestre para Adicionar Criatura Manual ou do Bestiario */}
+                {codigoMesa && papelMesa === 'mestre' ? (
+                  <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: t.border, gap: 8 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Label style={{ marginBottom: 0 }}>Adicionar Monstro / NPC</Label>
+                      <Pressable onPress={() => setMostrarBestiario((v) => !v)}>
+                        <Txt bold style={{ color: t.primary, fontSize: 12 }}>
+                          {mostrarBestiario ? 'Fechar Bestiário' : '+ Puxar do Bestiário 5etools'}
+                        </Txt>
+                      </Pressable>
+                    </View>
+
+                    {mostrarBestiario ? (
+                      <Selector<Monster5e>
+                        label="Escolher Criatura (rola iniciativa automática)"
+                        placeholder="Pesquisar monstro..."
+                        items={monstros5e}
+                        loading={!monstros5e}
+                        value={null}
+                        onChange={(m) => void adicionarMonstroBestiario(m)}
+                        getKey={(m) => `${m.name}|${m.source}`}
+                        getLabel={(m) => m.name}
+                        getSub={(m) => {
+                          const rm = resumoMonstro(m);
+                          return `${m.source} · ND ${rm.cr} · PV ${rm.pv} · CA ${rm.ca}`;
+                        }}
+                      />
+                    ) : null}
+
+                    <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                      <TextInput
+                        value={nomeMonstro}
+                        onChangeText={setNomeMonstro}
+                        placeholder="Nome (ex.: Chefe Goblin)"
+                        placeholderTextColor={t.textSecondary}
+                        style={[inputStyle, { flex: 2, minWidth: 130 }]}
+                      />
+                      <TextInput
+                        value={iniMonstro}
+                        onChangeText={setIniMonstro}
+                        keyboardType="numbers-and-punctuation"
+                        placeholder="Inic"
+                        placeholderTextColor={t.textSecondary}
+                        style={[inputStyle, { width: 56, textAlign: 'center' }]}
+                      />
+                      <TextInput
+                        value={pvMonstro}
+                        onChangeText={setPvMonstro}
+                        keyboardType="numbers-and-punctuation"
+                        placeholder="PV"
+                        placeholderTextColor={t.textSecondary}
+                        style={[inputStyle, { width: 58, textAlign: 'center' }]}
+                      />
+                      <TextInput
+                        value={caMonstro}
+                        onChangeText={setCaMonstro}
+                        keyboardType="numbers-and-punctuation"
+                        placeholder="CA"
+                        placeholderTextColor={t.textSecondary}
+                        style={[inputStyle, { width: 54, textAlign: 'center' }]}
+                      />
+                      <Button
+                        title="+ Fila"
+                        disabled={!nomeMonstro.trim()}
+                        onPress={() => {
+                          const pvNum = parseInt(pvMonstro, 10);
+                          const caNum = parseInt(caMonstro, 10);
+                          void adicionarIniciativaManual(
+                            nomeMonstro,
+                            parseInt(iniMonstro, 10) || 10,
+                            {
+                              ehMonstro: true,
+                              pvTotal: Number.isNaN(pvNum) ? undefined : pvNum,
+                              ca: Number.isNaN(caNum) ? undefined : caNum,
+                            },
+                          );
+                          setNomeMonstro('');
+                        }}
+                      />
+                    </View>
+                  </View>
+                ) : null}
+              </Card>
+            </View>
+
+            {/* Coluna Direita: Feed de Rolagens ao Vivo + Rolagens Ocultas */}
+            <View style={isDesktop ? { flex: 1 } : undefined}>
+              <Card>
+                <SectionTitle>Feed de Rolagens</SectionTitle>
+                {papelMesa === 'mestre' && historico.some((h) => h.oculta) ? (
+                  <View style={{ marginBottom: 10, gap: 6 }}>
+                    <Label style={{ color: t.primary, marginBottom: 0 }}>Suas Rolagens Ocultas (só você vê)</Label>
+                    {historico
+                      .filter((h) => h.oculta)
+                      .slice(0, 3)
+                      .map((h) => (
+                        <View
+                          key={h.id}
+                          style={[styles.feedItem, { borderColor: t.primary, backgroundColor: t.backgroundSelected }]}>
+                          <View style={{ flex: 1 }}>
+                            <Txt bold style={{ fontSize: 13.5 }}>{h.titulo}</Txt>
+                            <Text style={{ color: t.textSecondary, fontSize: 11.5 }}>{h.formula}</Text>
+                          </View>
+                          <Txt mono bold style={{ fontSize: 18, color: t.primary }}>{h.total}</Txt>
+                        </View>
+                      ))}
+                  </View>
+                ) : null}
+
+                {!codigoMesa ? (
+                  <Txt style={{ color: t.textSecondary, fontSize: 13.5 }}>
+                    Entre em uma sala para acompanhar as rolagens de todos os jogadores em tempo real.
+                  </Txt>
+                ) : (dadosMesa?.rolagens ?? []).length === 0 ? (
+                  <Txt style={{ color: t.textSecondary, fontSize: 13.5 }}>
+                    Nenhuma rolagem pública registrada nesta sala ainda.
+                  </Txt>
+                ) : (
+                  <View style={{ gap: 6 }}>
+                    {(dadosMesa?.rolagens ?? []).map((r) => {
+                      const cor =
+                        r.critico === 'sucesso'
+                          ? t.success
+                          : r.critico === 'falha'
+                            ? t.danger
+                            : t.primary;
+                      return (
+                        <View
+                          key={r.id}
+                          style={[styles.feedItem, { borderColor: t.border, backgroundColor: t.input }]}>
+                          <View style={{ flex: 1 }}>
+                            <Txt bold style={{ fontSize: 14 }}>
+                              {r.personagem} · {r.titulo}
+                            </Txt>
+                            <Text style={{ color: t.textSecondary, fontSize: 12 }}>
+                              {r.formula}
+                              {r.critico === 'sucesso' ? ' · 20 NATURAL!' : ''}
+                              {r.critico === 'falha' ? ' · FALHA CRÍTICA!' : ''}
+                            </Text>
+                          </View>
+                          <Txt mono bold style={{ fontSize: 19, color: cor }}>{r.total}</Txt>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+              </Card>
+            </View>
+          </View>
+        ) : null}
+
+        {/* ================= ABA 2: BAU DE LOOT E RECOMPENSAS ================= */}
+        {abaMesa === 'loot' ? (
+          <View style={isDesktop ? styles.cols2 : styles.mobileStack}>
+            {papelMesa === 'mestre' ? (
+              <View style={isDesktop ? { flex: 1 } : undefined}>
+                <Card>
+                  <SectionTitle>Enviar Recompensa para a Sala</SectionTitle>
+                  <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                    {(['moeda', 'item'] as const).map((tp) => {
+                      const ativo = tipoLoot === tp;
+                      return (
+                        <Pressable
+                          key={tp}
+                          onPress={() => setTipoLoot(tp)}
+                          style={[
+                            styles.rolePill,
+                            {
+                              flex: 1,
+                              justifyContent: 'center',
+                              borderColor: ativo ? t.primary : t.border,
+                              backgroundColor: ativo ? t.primary : t.backgroundSelected,
+                            },
+                          ]}>
+                          <Text style={{ color: ativo ? t.onPrimary : t.text, fontWeight: '700', fontSize: 13 }}>
+                            {tp === 'moeda' ? 'Moedas (Ouro/Prata)' : 'Item / Equipamento'}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  {tipoLoot === 'moeda' ? (
+                    <View style={{ gap: 10 }}>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <TextInput
+                          value={qtdLoot}
+                          onChangeText={setQtdLoot}
+                          keyboardType="numbers-and-punctuation"
+                          placeholder="Quantidade"
+                          placeholderTextColor={t.textSecondary}
+                          style={[inputStyle, { flex: 1 }]}
+                        />
+                        {(['po', 'pp', 'pc'] as const).map((m) => (
+                          <Pressable
+                            key={m}
+                            onPress={() => setMoedaLoot(m)}
+                            style={[
+                              styles.rolePill,
+                              {
+                                borderColor: moedaLoot === m ? t.primary : t.border,
+                                backgroundColor: moedaLoot === m ? t.primary : t.backgroundSelected,
+                              },
+                            ]}>
+                            <Text style={{ color: moedaLoot === m ? t.onPrimary : t.text, fontWeight: '800' }}>
+                              {m.toUpperCase()}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                      <Button
+                        title="Jogar Moedas no Baú"
+                        icon="add-circle-outline"
+                        disabled={!codigoMesa || !(parseInt(qtdLoot, 10) > 0)}
+                        onPress={() => {
+                          const qtd = Math.max(1, parseInt(qtdLoot, 10) || 0);
+                          void adicionarLootNaMesa({
+                            nome: `${qtd} ${moedaLoot.toUpperCase()}`,
+                            tipo: 'moeda',
+                            quantidade: qtd,
+                            moeda: moedaLoot,
+                          });
+                        }}
+                      />
+                    </View>
+                  ) : (
+                    <View style={{ gap: 8 }}>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <TextInput
+                          value={nomeLoot}
+                          onChangeText={setNomeLoot}
+                          placeholder="Nome do item (ex.: Poção de Cura)"
+                          placeholderTextColor={t.textSecondary}
+                          style={[inputStyle, { flex: 1 }]}
+                        />
+                        <TextInput
+                          value={qtdLoot}
+                          onChangeText={setQtdLoot}
+                          keyboardType="numbers-and-punctuation"
+                          placeholder="Qtd"
+                          placeholderTextColor={t.textSecondary}
+                          style={[inputStyle, { width: 64, textAlign: 'center' }]}
+                        />
+                      </View>
+                      <TextInput
+                        value={descLoot}
+                        onChangeText={setDescLoot}
+                        placeholder="Descrição ou efeito (opcional)..."
+                        placeholderTextColor={t.textSecondary}
+                        multiline
+                        style={[inputStyle, { minHeight: 70, textAlignVertical: 'top' }]}
+                      />
+                      <Button
+                        title="Colocar Item no Baú"
+                        icon="cube-outline"
+                        disabled={!codigoMesa || !nomeLoot.trim()}
+                        onPress={() => {
+                          void adicionarLootNaMesa({
+                            nome: nomeLoot.trim(),
+                            tipo: 'item',
+                            quantidade: Math.max(1, parseInt(qtdLoot, 10) || 1),
+                            descricao: descLoot.trim() || undefined,
+                          });
+                          setNomeLoot('');
+                          setDescLoot('');
+                        }}
+                      />
+                    </View>
+                  )}
+                </Card>
+              </View>
+            ) : null}
+
+            <View style={{ flex: 1.2 }}>
+              <Card>
+                <SectionTitle
+                  right={
+                    papelMesa === 'mestre' && (dadosMesa?.loot ?? []).some((l) => l.coletadoPor) ? (
+                      <Pressable onPress={() => void limparLootColetados()}>
+                        <Txt bold style={{ color: t.primary, fontSize: 12 }}>Limpar coletados</Txt>
+                      </Pressable>
+                    ) : undefined
+                  }>
+                  Baú da Sala
+                </SectionTitle>
+
+                {!codigoMesa ? (
+                  <Txt style={{ color: t.textSecondary }}>Conecte uma sala para ver e coletar recompensas.</Txt>
+                ) : (dadosMesa?.loot ?? []).length === 0 ? (
+                  <Txt style={{ color: t.textSecondary }}>O baú da sala está vazio no momento.</Txt>
+                ) : (
+                  <View style={{ gap: 8 }}>
+                    {(dadosMesa?.loot ?? []).map((l) => (
+                      <View
+                        key={l.id}
+                        style={[
+                          styles.feedItem,
+                          {
+                            borderColor: l.coletadoPor ? t.border : t.primary,
+                            backgroundColor: l.coletadoPor ? t.input : t.backgroundSelected,
+                            opacity: l.coletadoPor ? 0.65 : 1,
+                          },
+                        ]}>
+                        <Ionicons
+                          name={l.tipo === 'moeda' ? 'sparkles' : 'cube'}
+                          size={20}
+                          color={l.coletadoPor ? t.textSecondary : t.primary}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Txt bold style={{ fontSize: 15 }}>
+                            {l.tipo === 'item' && l.quantidade > 1 ? `${l.quantidade}x ` : ''}
+                            {l.nome}
+                          </Txt>
+                          {l.descricao ? (
+                            <Text style={{ color: t.textSecondary, fontSize: 12 }}>{l.descricao}</Text>
+                          ) : null}
+                          {l.coletadoPor ? (
+                            <Text style={{ color: t.success, fontSize: 11.5, fontWeight: '700', marginTop: 2 }}>
+                              Coletado por {l.coletadoPor}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {!l.coletadoPor ? (
+                          <Button title="Coletar" onPress={() => void coletarLoot(l)} />
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </Card>
+            </View>
+          </View>
+        ) : null}
+
+        {/* ================= ABA 3: ESCUDO DO MESTRE ================= */}
+        {abaMesa === 'escudo' ? (
+          <View style={{ gap: 12 }}>
+            <SectionTitle>Visão em Tempo Real do Grupo ({todasFichasGrupo.length})</SectionTitle>
+            {todasFichasGrupo.length === 0 ? (
+              <Card>
+                <Txt style={{ color: t.textSecondary }}>
+                  Nenhuma ficha disponível. Crie um personagem ou peça para os jogadores compartilharem a ficha com o seu e-mail.
+                </Txt>
+              </Card>
+            ) : (
+              <View style={styles.dmGrid}>
+                {todasFichasGrupo.map((f) => (
+                  <EscudoGrupoCard key={f.id} ficha={f} />
+                ))}
+              </View>
+            )}
+          </View>
+        ) : null}
+      </ScrollView>
+
+      <DiceRollerOverlay />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  topRowDesktop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 18 },
+  topColMobile: { gap: 12 },
+  divider: { height: 1, marginVertical: 14 },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14 },
+  rolePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  charChip: {
+    borderWidth: 1.5,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  quickDie: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subTabsBar: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 5,
+    gap: 6,
+  },
+  subTabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  cols2: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  mobileStack: { gap: 14 },
+  smallBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  combatRow: { borderWidth: 1.5, borderRadius: 14, padding: 12 },
+  iniValBox: {
+    minWidth: 38,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  tagPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  hpStepBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 5,
+    alignItems: 'center',
+  },
+  feedItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  dmGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  dmCard: { width: '48%', flexGrow: 1, minWidth: 260, borderWidth: 1, borderRadius: 18, padding: 14 },
+  dmHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dmBar: { height: 7, borderRadius: 4, overflow: 'hidden' },
+  dmStatsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  dmStatBox: { flex: 1, minWidth: 44, borderWidth: 1, borderRadius: 10, paddingVertical: 5, alignItems: 'center' },
+});

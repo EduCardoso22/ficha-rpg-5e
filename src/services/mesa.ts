@@ -17,6 +17,21 @@ export interface IniciativaItem {
   nome: string;
   valor: number;
   pv?: string;
+  ehMonstro?: boolean;
+  pvAtual?: number;
+  pvTotal?: number;
+  ca?: number;
+}
+
+export interface LootMesaItem {
+  id: string;
+  nome: string;
+  tipo: 'item' | 'moeda';
+  quantidade: number;
+  moeda?: 'po' | 'pp' | 'pc';
+  descricao?: string;
+  coletadoPor?: string;
+  criadoEm: number;
 }
 
 export interface DadosMesa {
@@ -24,7 +39,33 @@ export interface DadosMesa {
   turnoIdx: number;
   iniciativas: IniciativaItem[];
   rolagens: RolagemMesa[];
+  loot?: LootMesaItem[];
   updatedAt: number;
+}
+
+export function estadoSaudeMonstro(pvAtual?: number, pvTotal?: number): {
+  texto: string;
+  nivel: 'ileso' | 'ferido' | 'critico' | 'derrotado';
+} {
+  if (pvTotal === undefined || pvTotal <= 0 || pvAtual === undefined) {
+    return { texto: 'Ativo', nivel: 'ileso' };
+  }
+  if (pvAtual <= 0) return { texto: 'Derrotado', nivel: 'derrotado' };
+  const razao = pvAtual / pvTotal;
+  if (razao >= 0.95) return { texto: 'Ileso', nivel: 'ileso' };
+  if (razao > 0.35) return { texto: 'Ferido', nivel: 'ferido' };
+  return { texto: 'Gravemente ferido', nivel: 'critico' };
+}
+
+function docVazio(codigo: string): DadosMesa {
+  return {
+    codigo,
+    turnoIdx: 0,
+    iniciativas: [],
+    rolagens: [],
+    loot: [],
+    updatedAt: Date.now(),
+  };
 }
 
 export function ouvirMesa(
@@ -40,13 +81,7 @@ export function ouvirMesa(
       if (snap.exists()) {
         cb(snap.data() as DadosMesa);
       } else {
-        const inicial: DadosMesa = {
-          codigo,
-          turnoIdx: 0,
-          iniciativas: [],
-          rolagens: [],
-          updatedAt: Date.now(),
-        };
+        const inicial = docVazio(codigo);
         void setDoc(ref, inicial).catch(() => {});
         cb(inicial);
       }
@@ -55,26 +90,30 @@ export function ouvirMesa(
   );
 }
 
-export async function registrarRolagemNaMesa(codigoRaw: string, rolagem: RolagemMesa, ehIniciativa?: boolean) {
+export async function registrarRolagemNaMesa(
+  codigoRaw: string,
+  rolagem: RolagemMesa,
+  ehIniciativa?: boolean,
+) {
   const codigo = codigoRaw.trim().toUpperCase();
   const ref = doc(db, 'mesas', codigo);
   try {
     const snap = await getDoc(ref);
-    const atual: DadosMesa = snap.exists()
-      ? (snap.data() as DadosMesa)
-      : { codigo, turnoIdx: 0, iniciativas: [], rolagens: [], updatedAt: Date.now() };
+    const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
 
-    const rolagens = [rolagem, ...(atual.rolagens ?? [])].slice(0, 25);
+    const rolagens = [rolagem, ...(atual.rolagens ?? [])].slice(0, 30);
     let iniciativas = [...(atual.iniciativas ?? [])];
 
     if (ehIniciativa) {
-      const idx = iniciativas.findIndex((i) => i.nome.toLowerCase() === rolagem.personagem.toLowerCase());
+      const idx = iniciativas.findIndex(
+        (i) => !i.ehMonstro && i.nome.toLowerCase() === rolagem.personagem.toLowerCase(),
+      );
       const item: IniciativaItem = {
         id: idx >= 0 ? iniciativas[idx].id : rolagem.id,
         nome: rolagem.personagem,
         valor: rolagem.total,
       };
-      if (idx >= 0) iniciativas[idx] = item;
+      if (idx >= 0) iniciativas[idx] = { ...iniciativas[idx], valor: rolagem.total };
       else iniciativas.push(item);
       iniciativas = iniciativas.sort((a, b) => b.valor - a.valor);
     }
@@ -93,13 +132,24 @@ export async function atualizarIniciativasMesa(
   const codigo = codigoRaw.trim().toUpperCase();
   const ref = doc(db, 'mesas', codigo);
   const snap = await getDoc(ref);
-  const atual: DadosMesa = snap.exists()
-    ? (snap.data() as DadosMesa)
-    : { codigo, turnoIdx: 0, iniciativas: [], rolagens: [], updatedAt: Date.now() };
+  const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
+  const ordenadas = [...iniciativas].sort((a, b) => b.valor - a.valor);
   await setDoc(ref, {
     ...atual,
-    iniciativas: [...iniciativas].sort((a, b) => b.valor - a.valor),
-    turnoIdx,
+    iniciativas: ordenadas,
+    turnoIdx: ordenadas.length === 0 ? 0 : Math.min(turnoIdx, ordenadas.length - 1),
+    updatedAt: Date.now(),
+  });
+}
+
+export async function atualizarLootMesa(codigoRaw: string, loot: LootMesaItem[]) {
+  const codigo = codigoRaw.trim().toUpperCase();
+  const ref = doc(db, 'mesas', codigo);
+  const snap = await getDoc(ref);
+  const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
+  await setDoc(ref, {
+    ...atual,
+    loot: loot.slice(0, 30),
     updatedAt: Date.now(),
   });
 }

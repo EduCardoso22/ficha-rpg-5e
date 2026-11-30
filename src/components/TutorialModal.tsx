@@ -23,7 +23,7 @@ interface PassoTutorial {
   titulo: string;
   subtitulo: string;
   icone: keyof typeof Ionicons.glyphMap;
-  rota?: '/(tabs)' | '/(tabs)/compendio' | '/(tabs)/perfil';
+  rota?: '/(tabs)' | '/(tabs)/mesa' | '/(tabs)/compendio' | '/(tabs)/perfil';
   targetId?: string;
   dicas: string[];
 }
@@ -31,26 +31,26 @@ interface PassoTutorial {
 const PASSOS: PassoTutorial[] = [
   {
     titulo: 'Passo a passo: Criando uma Ficha',
-    subtitulo: 'Comece seu personagem oficial ou Homebrew em segundos',
+    subtitulo: 'Comece seu personagem oficial, pronto ou do Acervo em segundos',
     icone: 'document-text-outline',
     rota: '/(tabs)',
     targetId: 'fichas-nova',
     dicas: [
-      '1. Toque em "Novo Herói" no topo da aba Fichas (e use "Gerar" para sortear nomes).',
+      '1. Toque em "Novo Herói" para criar do zero ou em "Acervo" para clonar fichas prontas de One-Shot e da comunidade.',
       '2. Escolha Raça, Classe, Subclasse e Antecedente do 5etools ou ative o modo Homebrew.',
       '3. Defina os 6 atributos e salve para abrir sua ficha pronta com rolagens automáticas.',
     ],
   },
   {
-    titulo: 'Como abrir uma Sala de Mesa ao Vivo',
-    subtitulo: 'Conecte o Mestre e os jogadores em tempo real',
-    icone: 'shield-half-outline',
-    rota: '/(tabs)',
-    targetId: 'fichas-nova',
+    titulo: 'Como usar a Sala de Mesa ao Vivo',
+    subtitulo: 'Conecte o Mestre e os jogadores em tempo real na aba Mesa',
+    icone: 'dice-outline',
+    rota: '/(tabs)/mesa',
+    targetId: 'mesa-conexao',
     dicas: [
-      '1. Toque no botão "Mestre" (ou use o painel lateral no PC) para abrir a Sala de Mesa e o Escudo.',
-      '2. Digite um código de sala (ex.: MESA-D20) e toque em "Conectar".',
-      '3. Os jogadores conectam o mesmo código na Bandeja de Dados para sincronizar iniciativa e rolagens.',
+      '1. Na aba "Mesa", digite um código (ex.: MESA-D20) e toque em "Entrar" ou use "Criar Sala".',
+      '2. Alterne entre "Visão de Jogador" e "Visão do Mestre" (com Rolagem Oculta, Bestiário e Escudo).',
+      '3. Use o Baú de Loot para o Mestre enviar moedas e itens direto para as fichas do grupo.',
     ],
   },
   {

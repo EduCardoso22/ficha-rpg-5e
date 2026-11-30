@@ -1,14 +1,19 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Unsubscribe } from 'firebase/firestore';
 import { create } from 'zustand';
 
 import {
   atualizarIniciativasMesa,
+  atualizarLootMesa,
   DadosMesa,
   IniciativaItem,
+  LootMesaItem,
   ouvirMesa,
   registrarRolagemNaMesa,
 } from '@/services/mesa';
+import { dispararEfeitoDado } from '@/utils/efeitosDados';
 
+import { useFichasListStore } from './useFichasListStore';
 import { useFichaStore } from './useFichaStore';
 
 export type ModoRolagem = 'normal' | 'vantagem' | 'desvantagem';
@@ -23,30 +28,47 @@ export interface ResultadoRolagem {
   total: number;
   modo: ModoRolagem;
   critico: 'sucesso' | 'falha' | null;
-  /** se veio de um ataque, permite rolar o dano direto do banner */
   danoFormula?: string;
   tipoDano?: string;
   ehTesteD20: boolean;
+  oculta?: boolean;
   timestamp: number;
 }
+
+const EFEITOS_KEY = 'dice:efeitos-ativos';
 
 interface DiceState {
   ultima: ResultadoRolagem | null;
   historico: ResultadoRolagem[];
   bandejaAberta: boolean;
   alertaConcentracao: { dano: number; cd: number; magia: string } | null;
+  efeitosAtivos: boolean;
+  rolagemOculta: boolean;
+  fichaAtivaMesaId: string | null;
   codigoMesa: string | null;
   dadosMesa: DadosMesa | null;
+  toggleEfeitos: () => void;
+  setRolagemOculta: (v: boolean) => void;
+  setFichaAtivaMesaId: (id: string | null) => void;
   conectarMesa: (codigo: string) => void;
   desconectarMesa: () => void;
-  adicionarIniciativaManual: (nome: string, valor: number) => Promise<void>;
+  adicionarIniciativaManual: (
+    nome: string,
+    valor: number,
+    opcoesMonstro?: { ehMonstro?: boolean; pvTotal?: number; ca?: number },
+  ) => Promise<void>;
+  alterarPvIniciativaMesa: (id: string, delta: number) => Promise<void>;
+  removerIniciativaMesa: (id: string) => Promise<void>;
   avancarTurnoMesa: () => Promise<void>;
   limparIniciativasMesa: () => Promise<void>;
+  adicionarLootNaMesa: (novo: Omit<LootMesaItem, 'id' | 'criadoEm'>) => Promise<void>;
+  marcarLootColetado: (lootId: string, personagemNome: string) => Promise<void>;
+  limparLootColetados: () => Promise<void>;
   rolarD20: (
     titulo: string,
     bonus: number,
     modo?: ModoRolagem,
-    opcoes?: { danoFormula?: string; tipoDano?: string },
+    opcoes?: { danoFormula?: string; tipoDano?: string; nomePersonagem?: string },
   ) => ResultadoRolagem;
   rolarFormula: (titulo: string, formula: string, criticoDobrarDados?: boolean) => ResultadoRolagem;
   fecharBanner: () => void;
@@ -59,10 +81,29 @@ const rollDie = (faces: number) => 1 + Math.floor(Math.random() * faces);
 let unsubMesa: Unsubscribe | null = null;
 
 export const useDiceStore = create<DiceState>((set, get) => {
-  const enviarParaMesa = (res: ResultadoRolagem) => {
+  void AsyncStorage.getItem(EFEITOS_KEY)
+    .then((v) => {
+      if (v === '0') set({ efeitosAtivos: false });
+    })
+    .catch(() => {});
+
+  const obterNomePersonagem = (override?: string) => {
+    if (override) return override;
+    const fichaAberta = useFichaStore.getState().ficha;
+    if (fichaAberta?.titulo) return fichaAberta.titulo;
+    const idMesa = get().fichaAtivaMesaId;
+    if (idMesa) {
+      const daLista = useFichasListStore.getState().minhas.find((f) => f.id === idMesa);
+      if (daLista?.titulo) return daLista.titulo;
+    }
+    return 'Mestre';
+  };
+
+  const enviarParaMesa = (res: ResultadoRolagem, overrideNome?: string) => {
+    if (res.oculta) return;
     const codigo = get().codigoMesa;
     if (!codigo) return;
-    const personagem = useFichaStore.getState().ficha?.titulo || 'Mestre';
+    const personagem = obterNomePersonagem(overrideNome);
     void registrarRolagemNaMesa(
       codigo,
       {
@@ -83,8 +124,21 @@ export const useDiceStore = create<DiceState>((set, get) => {
     historico: [],
     bandejaAberta: false,
     alertaConcentracao: null,
+    efeitosAtivos: true,
+    rolagemOculta: false,
+    fichaAtivaMesaId: null,
     codigoMesa: null,
     dadosMesa: null,
+
+    toggleEfeitos: () => {
+      const prox = !get().efeitosAtivos;
+      set({ efeitosAtivos: prox });
+      void AsyncStorage.setItem(EFEITOS_KEY, prox ? '1' : '0').catch(() => {});
+    },
+
+    setRolagemOculta: (v) => set({ rolagemOculta: v }),
+
+    setFichaAtivaMesaId: (id) => set({ fichaAtivaMesaId: id }),
 
     conectarMesa: (codigoRaw) => {
       const codigo = codigoRaw.trim().toUpperCase();
@@ -97,22 +151,46 @@ export const useDiceStore = create<DiceState>((set, get) => {
     desconectarMesa: () => {
       unsubMesa?.();
       unsubMesa = null;
-      set({ codigoMesa: null, dadosMesa: null });
+      set({ codigoMesa: null, dadosMesa: null, rolagemOculta: false });
     },
 
-    adicionarIniciativaManual: async (nome, valor) => {
+    adicionarIniciativaManual: async (nome, valor, opcoesMonstro) => {
       const { codigoMesa, dadosMesa } = get();
       if (!codigoMesa || !dadosMesa || !nome.trim()) return;
+      const pvTotal = opcoesMonstro?.pvTotal;
       const novo: IniciativaItem = {
         id: Math.random().toString(36).slice(2, 9),
         nome: nome.trim(),
         valor,
+        ehMonstro: opcoesMonstro?.ehMonstro,
+        pvTotal,
+        pvAtual: pvTotal,
+        ca: opcoesMonstro?.ca,
       };
       await atualizarIniciativasMesa(
         codigoMesa,
         [...dadosMesa.iniciativas, novo],
         dadosMesa.turnoIdx,
       );
+    },
+
+    alterarPvIniciativaMesa: async (id, delta) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa) return;
+      const novas = dadosMesa.iniciativas.map((item) => {
+        if (item.id !== id || item.pvTotal === undefined) return item;
+        const atual = item.pvAtual ?? item.pvTotal;
+        const prox = Math.max(0, Math.min(item.pvTotal, atual + delta));
+        return { ...item, pvAtual: prox };
+      });
+      await atualizarIniciativasMesa(codigoMesa, novas, dadosMesa.turnoIdx);
+    },
+
+    removerIniciativaMesa: async (id) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa) return;
+      const novas = dadosMesa.iniciativas.filter((i) => i.id !== id);
+      await atualizarIniciativasMesa(codigoMesa, novas, dadosMesa.turnoIdx);
     },
 
     avancarTurnoMesa: async () => {
@@ -128,6 +206,33 @@ export const useDiceStore = create<DiceState>((set, get) => {
       await atualizarIniciativasMesa(codigoMesa, [], 0);
     },
 
+    adicionarLootNaMesa: async (novo) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa) return;
+      const item: LootMesaItem = {
+        ...novo,
+        id: Math.random().toString(36).slice(2, 9),
+        criadoEm: Date.now(),
+      };
+      await atualizarLootMesa(codigoMesa, [item, ...(dadosMesa.loot ?? [])]);
+    },
+
+    marcarLootColetado: async (lootId, personagemNome) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa) return;
+      const lista = (dadosMesa.loot ?? []).map((l) =>
+        l.id === lootId ? { ...l, coletadoPor: personagemNome } : l,
+      );
+      await atualizarLootMesa(codigoMesa, lista);
+    },
+
+    limparLootColetados: async () => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa) return;
+      const lista = (dadosMesa.loot ?? []).filter((l) => !l.coletadoPor);
+      await atualizarLootMesa(codigoMesa, lista);
+    },
+
     rolarD20: (titulo, bonus, modo = 'normal', opcoes) => {
       const d1 = rollDie(20);
       const d2 = rollDie(20);
@@ -137,6 +242,7 @@ export const useDiceStore = create<DiceState>((set, get) => {
       const total = dadoEscolhido + bonus;
       const critico = dadoEscolhido === 20 ? 'sucesso' : dadoEscolhido === 1 ? 'falha' : null;
       const sinal = bonus >= 0 ? `+${bonus}` : `${bonus}`;
+      const oculta = get().rolagemOculta;
       const res: ResultadoRolagem = {
         id: Math.random().toString(36).slice(2, 9),
         titulo,
@@ -150,10 +256,12 @@ export const useDiceStore = create<DiceState>((set, get) => {
         danoFormula: opcoes?.danoFormula,
         tipoDano: opcoes?.tipoDano,
         ehTesteD20: true,
+        oculta,
         timestamp: Date.now(),
       };
+      dispararEfeitoDado(critico, get().efeitosAtivos);
       set({ ultima: res, historico: [res, ...get().historico].slice(0, 20) });
-      enviarParaMesa(res);
+      enviarParaMesa(res, opcoes?.nomePersonagem);
       return res;
     },
 
@@ -168,9 +276,9 @@ export const useDiceStore = create<DiceState>((set, get) => {
 
       const dados = Array.from({ length: Math.min(qtd, 50) }, () => rollDie(faces));
       const somaDados = dados.reduce((acc, n) => acc + n, 0);
-      const total = Math.max(0, somaDados + bonus);
+      const total = somaDados + bonus;
       const sinal = bonus > 0 ? `+${bonus}` : bonus < 0 ? `${bonus}` : '';
-
+      const oculta = get().rolagemOculta;
       const res: ResultadoRolagem = {
         id: Math.random().toString(36).slice(2, 9),
         titulo,
@@ -181,19 +289,23 @@ export const useDiceStore = create<DiceState>((set, get) => {
         modo: 'normal',
         critico: null,
         ehTesteD20: false,
+        oculta,
         timestamp: Date.now(),
       };
+      dispararEfeitoDado(null, get().efeitosAtivos);
       set({ ultima: res, historico: [res, ...get().historico].slice(0, 20) });
       enviarParaMesa(res);
       return res;
     },
 
     fecharBanner: () => set({ ultima: null }),
-    setBandejaAberta: (bandejaAberta) => set({ bandejaAberta }),
+    setBandejaAberta: (v) => set({ bandejaAberta: v }),
+
     dispararAlertaConcentracao: (dano, magia) => {
-      const cd = Math.max(10, Math.floor(Math.abs(dano) / 2));
-      set({ alertaConcentracao: { dano: Math.abs(dano), cd, magia } });
+      const cd = Math.max(10, Math.floor(dano / 2));
+      set({ alertaConcentracao: { dano, cd, magia } });
     },
+
     limparAlertaConcentracao: () => set({ alertaConcentracao: null }),
   };
 });

@@ -95,7 +95,11 @@ export async function excluirContaCompleta(senha?: string): Promise<void> {
   );
   await Promise.all(amizadesSnap.docs.map((d) => deleteDoc(d.ref)));
 
-  // 3. Apagar perfil do usuário
+  // 3. Apagar publicações do usuário no Acervo da Comunidade
+  const acervoSnap = await getDocs(query(collection(db, 'acervo'), where('autorUid', '==', uid)));
+  await Promise.all(acervoSnap.docs.map((d) => deleteDoc(d.ref)));
+
+  // 4. Apagar perfil do usuário
   await deleteDoc(doc(db, 'perfis', uid)).catch(() => {});
 
   // 4. Limpar flags locais (ex.: tutorial visto)

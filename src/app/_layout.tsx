@@ -1,6 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Font from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import Head from 'expo-router/head';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
@@ -59,6 +60,18 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={theme}>
+      {Platform.OS === 'web' ? (
+        <Head>
+          <title>Fichas D&D</title>
+          <meta name="theme-color" content="#090D16" />
+          <meta name="apple-mobile-web-app-capable" content="yes" />
+          <meta name="mobile-web-app-capable" content="yes" />
+          <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+          <meta name="apple-mobile-web-app-title" content="Fichas D&D" />
+          <link rel="manifest" href="/manifest.json" />
+          <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+        </Head>
+      ) : null}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <OtaUpdateBanner />
       <TutorialModal />

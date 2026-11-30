@@ -37,7 +37,7 @@ export function UserMenuButton() {
 
   const p = perfil ?? criarPerfilPadrao(user.uid, user.email ?? '');
 
-  const navegar = (path: '/(tabs)' | '/(tabs)/compendio' | '/(tabs)/perfil') => {
+  const navegar = (path: '/(tabs)' | '/(tabs)/mesa' | '/(tabs)/compendio' | '/(tabs)/perfil') => {
     setAberto(false);
     router.push(path);
   };
@@ -106,6 +106,12 @@ export function UserMenuButton() {
               label="Minhas Fichas"
               color={t.text}
               onPress={() => navegar('/(tabs)')}
+            />
+            <MenuItem
+              icon="shield-half-outline"
+              label="Mesa de RPG"
+              color={t.text}
+              onPress={() => navegar('/(tabs)/mesa')}
             />
             <MenuItem
               icon="book-outline"
