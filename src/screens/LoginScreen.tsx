@@ -154,8 +154,8 @@ export default function LoginScreen() {
                 },
               ]}>
               <Image
-                source={require('../../assets/images/splash-icon.png')}
-                style={styles.logo}
+                source={require('../../assets/images/d20-logo.png')}
+                style={[styles.logo, { tintColor: t.primary }]}
                 resizeMode="contain"
               />
               <Text style={[styles.title, { color: t.text, fontFamily: Fonts.serif }]}>Fichas D&D</Text>

@@ -1,9 +1,20 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Label, Txt } from '@/components/ficha-ui';
+import { DesktopBreakpoint, Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuthStore } from '@/store/useAuthStore';
 import { TutorialRect, useTutorialStore } from '@/store/useTutorialStore';
@@ -25,9 +36,9 @@ const PASSOS: PassoTutorial[] = [
     rota: '/(tabs)',
     targetId: 'fichas-nova',
     dicas: [
-      '1. Toque em "Nova Ficha" no topo da aba Fichas.',
-      '2. Preencha o nome do personagem e escolha Raça, Classe e Antecedente do 5etools (ou ative o modo Homebrew para digitar tudo livremente).',
-      '3. Defina os 6 atributos (Array Padrão ou livre) e salve para abrir a ficha com rolagens automáticas e alertas de condição.',
+      '1. Toque em "Novo Herói" no topo da aba Fichas (e use "Gerar" para sortear nomes).',
+      '2. Escolha Raça, Classe, Subclasse e Antecedente do 5etools ou ative o modo Homebrew.',
+      '3. Defina os 6 atributos e salve para abrir sua ficha pronta com rolagens automáticas.',
     ],
   },
   {
@@ -37,21 +48,21 @@ const PASSOS: PassoTutorial[] = [
     rota: '/(tabs)',
     targetId: 'fichas-nova',
     dicas: [
-      '1. Toque no botão "Mestre" (ao lado de Nova Ficha) para abrir o painel da Sala de Mesa e o Escudo do Mestre.',
+      '1. Toque no botão "Mestre" (ou use o painel lateral no PC) para abrir a Sala de Mesa e o Escudo.',
       '2. Digite um código de sala (ex.: MESA-D20) e toque em "Conectar".',
-      '3. Compartilhe esse código com o grupo: os jogadores conectam pela Bandeja de Dados (botão do d20) e todas as rolagens e a fila de iniciativa sincronizam ao vivo.',
+      '3. Os jogadores conectam o mesmo código na Bandeja de Dados para sincronizar iniciativa e rolagens.',
     ],
   },
   {
     titulo: 'Como pesquisar no Compêndio',
-    subtitulo: 'Consulte regras e conteúdos bilíngues do 5etools',
+    subtitulo: 'Consulte conteúdos bilíngues do 5etools e guias externos',
     icone: 'book-outline',
     rota: '/(tabs)/compendio',
     targetId: 'compendio-busca',
     dicas: [
-      '1. Escolha a categoria desejada no topo (Magias, Bestiário, Itens, Talentos, Raças, Classes ou Antecedentes).',
-      '2. Digite na barra de busca em português ou inglês e toque em "Filtros" para refinar por livro, raridade ou ND.',
-      '3. Com uma ficha aberta, você pode adicionar itens, talentos ou monstros direto nela com 1 toque.',
+      '1. Escolha a categoria no topo (Magias, Bestiário, Itens, Talentos, Classes ou Guias e Links).',
+      '2. Digite na busca em português ou inglês e use "Filtros" para refinar por livro, raridade ou ND.',
+      '3. Com uma ficha aberta, adicione itens, talentos ou monstros direto nela com 1 toque.',
     ],
   },
   {
@@ -61,21 +72,21 @@ const PASSOS: PassoTutorial[] = [
     rota: '/(tabs)/perfil',
     targetId: 'perfil-aparencia',
     dicas: [
-      '1. No topo do Perfil, toque no ícone de lápis para editar seu apelido, papel na mesa (Jogador/Mestre), foto ou ícone de avatar.',
-      '2. Aqui em "Aparência e Paleta de Cores", alterne entre Claro, Escuro ou Sistema.',
-      '3. Escolha a cor principal do app e do site entre Carmesim, Arcano, Esmeralda, Dourado ou Abissal.',
+      '1. No topo do Perfil, toque no lápis para editar seu apelido, papel na mesa, foto ou avatar.',
+      '2. Em "Aparência e Paleta de Cores", alterne entre Claro, Escuro ou Sistema.',
+      '3. Escolha a cor principal do app e do site entre as 5 paletas disponíveis.',
     ],
   },
   {
     titulo: 'Como adicionar Amigos',
-    subtitulo: 'Conecte-se com os jogadores e Mestres da sua campanha',
+    subtitulo: 'Conecte-se com os jogadores e Mestres da campanha',
     icone: 'person-add-outline',
     rota: '/(tabs)/perfil',
     targetId: 'perfil-amigos',
     dicas: [
-      '1. Copie seu Código de Amigo destacado acima (ex.: D20-...) e envie para seus colegas.',
-      '2. Na seção "Amigos e Solicitações" logo abaixo, cole o código ou o e-mail de alguém para enviar um pedido de amizade.',
-      '3. Assim que a outra pessoa aceitar, vocês ficam conectados na agenda um do outro.',
+      '1. Copie seu Código de Amigo destacado (ex.: D20-...) e envie para seus colegas.',
+      '2. Na seção de Amigos logo abaixo, cole o código ou e-mail de alguém para enviar convite.',
+      '3. Assim que a pessoa aceitar, vocês ficam conectados mutuamente na agenda.',
     ],
   },
   {
@@ -85,19 +96,19 @@ const PASSOS: PassoTutorial[] = [
     rota: '/(tabs)/perfil',
     targetId: 'perfil-amigos',
     dicas: [
-      '1. Na aba Fichas, toque nos três pontinhos do card da ficha e escolha "Compartilhar" para liberar acesso somente leitura por e-mail.',
-      '2. Ou, na sua lista de Amigos aqui no Perfil, toque no botão de compartilhar ao lado do amigo para enviar a ficha aberta com 1 toque.',
+      '1. Dentro da ficha aberta, toque no ícone de compartilhar no topo para liberar leitura por e-mail.',
+      '2. Ou, na sua lista de Amigos aqui no Perfil, compartilhe a ficha aberta com 1 toque.',
     ],
   },
   {
     titulo: 'Contato e Sugestões de Edições',
-    subtitulo: 'Ajude a evoluir o app com ideias e feedback',
+    subtitulo: 'Ajude a evoluir o Fichas D&D com ideias e feedback',
     icone: 'logo-github',
     rota: '/(tabs)/perfil',
     targetId: 'perfil-ajuda',
     dicas: [
-      '1. Toque em "GitHub (Sugerir ideias e edições)" para abrir o repositório (EduCardoso22/ficha-rpg-5e) e enviar sugestões pela aba Issues.',
-      '2. Se preferir contato direto, use o link do Instagram @Edu0_22_ logo abaixo.',
+      '1. Toque em "GitHub (Sugerir ideias e edições)" para enviar sugestões pela aba Issues.',
+      '2. Para contato direto, use o link do Instagram @Edu0_22_ logo abaixo.',
       '3. Sempre que quiser rever este guia, toque em "Refazer Tutorial do App". Bom jogo!',
     ],
   },
@@ -106,7 +117,9 @@ const PASSOS: PassoTutorial[] = [
 export function TutorialModal() {
   const t = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
+  const isDesktop = winW >= DesktopBreakpoint;
   const user = useAuthStore((s) => s.user);
   const {
     aberto,
@@ -143,7 +156,7 @@ export function TutorialModal() {
       void measureTarget(atual.targetId).then((r) => {
         if (ativo) setMedida({ passo, rect: r });
       });
-    }, 220);
+    }, 240);
 
     return () => {
       ativo = false;
@@ -158,31 +171,76 @@ export function TutorialModal() {
   const ehPrimeiro = passo === 0;
   const ehUltimo = passo === PASSOS.length - 1;
 
-  const pad = 8;
-  const hasHole = !!rect && rect.width > 0 && rect.height > 0 && rect.y < winH - 40 && rect.y + rect.height > 0;
-  const hx = hasHole ? Math.max(4, rect!.x - pad) : 0;
-  const hy = hasHole ? Math.max(4, rect!.y - pad) : 0;
-  const hw = hasHole ? Math.min(winW - hx - 4, rect!.width + pad * 2) : 0;
-  const hh = hasHole ? Math.min(winH - hy - 4, rect!.height + pad * 2) : 0;
+  const safeTop = Math.max(12, insets.top + 8);
+  const safeBottom = Math.max(16, insets.bottom + 14);
+  const margemLateral = isDesktop ? 24 : 12;
 
-  // Posiciona o card do tutorial acima ou abaixo da area destacada para nao cobrir o alvo
-  const colocarAcima = hasHole && hy > winH * 0.45;
-  const cardPositionStyle = hasHole
-    ? colocarAcima
-      ? { position: 'absolute' as const, bottom: Math.max(16, winH - hy + 12), left: 16, right: 16, alignSelf: 'center' as const }
-      : { position: 'absolute' as const, top: Math.min(hy + hh + 12, Math.max(16, winH - 320)), left: 16, right: 16, alignSelf: 'center' as const }
-    : undefined;
+  const pad = 6;
+  const hasHole =
+    !!rect &&
+    rect.width > 0 &&
+    rect.height > 0 &&
+    rect.y < winH - safeBottom - 20 &&
+    rect.y + rect.height > safeTop;
+
+  const hx = hasHole ? Math.max(4, rect!.x - pad) : 0;
+  const hy = hasHole ? Math.max(safeTop, rect!.y - pad) : 0;
+  const hw = hasHole ? Math.min(winW - hx - 4, rect!.width + pad * 2) : 0;
+  const hh = hasHole ? Math.min(winH - hy - safeBottom, rect!.height + pad * 2) : 0;
+
+  // Calcula espaco real livre acima e abaixo do destaque para nunca cortar o card no celular
+  const espacoAcima = hy - safeTop - 10;
+  const espacoAbaixo = winH - safeBottom - (hy + hh) - 10;
+  const minCardHeight = 250;
+
+  let containerPosStyle: ViewStyle;
+  let cardMaxHeight = winH - safeTop - safeBottom;
+
+  if (!hasHole) {
+    containerPosStyle = {
+      flex: 1,
+      justifyContent: 'center',
+      paddingTop: safeTop,
+      paddingBottom: safeBottom,
+      paddingHorizontal: margemLateral,
+    };
+  } else if (espacoAbaixo >= minCardHeight && espacoAbaixo >= espacoAcima) {
+    cardMaxHeight = espacoAbaixo;
+    containerPosStyle = {
+      position: 'absolute',
+      top: hy + hh + 10,
+      left: margemLateral,
+      right: margemLateral,
+    };
+  } else if (espacoAcima >= minCardHeight) {
+    cardMaxHeight = espacoAcima;
+    containerPosStyle = {
+      position: 'absolute',
+      bottom: winH - hy + 10,
+      left: margemLateral,
+      right: margemLateral,
+    };
+  } else {
+    // Quando o elemento destacado ocupa quase toda a tela no celular, ancora na base respeitando a SafeArea
+    cardMaxHeight = Math.min(340, winH - safeTop - safeBottom - 16);
+    containerPosStyle = {
+      position: 'absolute',
+      bottom: safeBottom,
+      left: margemLateral,
+      right: margemLateral,
+    };
+  }
 
   return (
     <Modal
       visible={aberto}
       transparent
       animationType="fade"
+      statusBarTranslucent
       onRequestClose={() => void fecharTutorial(user.uid)}>
       <View style={styles.root}>
         {hasHole ? (
           <>
-            {/* 4 faixas escuras ao redor do elemento destacado */}
             <View style={[styles.dim, { top: 0, left: 0, right: 0, height: hy }]} />
             <View style={[styles.dim, { top: hy + hh, left: 0, right: 0, bottom: 0 }]} />
             <View style={[styles.dim, { top: hy, left: 0, width: hx, height: hh }]} />
@@ -199,44 +257,56 @@ export function TutorialModal() {
           <View style={[styles.dim, StyleSheet.absoluteFill]} />
         )}
 
-        <View
-          style={[
-            styles.cardWrap,
-            !hasHole ? styles.cardCentered : null,
-            cardPositionStyle,
-          ]}>
-          <View style={[styles.card, { backgroundColor: t.backgroundElement, borderColor: t.primary }]}>
+        <View style={[styles.cardWrap, containerPosStyle]}>
+          <View
+            style={[
+              styles.card,
+              {
+                maxHeight: cardMaxHeight,
+                backgroundColor: t.backgroundElement,
+                borderColor: t.primary,
+                padding: isDesktop ? 18 : 14,
+              },
+            ]}>
             <View style={styles.header}>
               <View style={[styles.iconBadge, { backgroundColor: t.primary }]}>
-                {passo === 2 ? (
-                  <MaterialCommunityIcons name="dice-d20" size={22} color={t.onPrimary} />
-                ) : (
-                  <Ionicons name={atual.icone} size={22} color={t.onPrimary} />
-                )}
+                <Ionicons name={atual.icone} size={20} color={t.onPrimary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Label style={{ marginBottom: 2 }}>
-                  Tutorial {passo + 1} de {PASSOS.length}
+                <Label style={{ marginBottom: 1, color: t.primary }}>
+                  Passo {passo + 1} de {PASSOS.length}
                 </Label>
-                <Txt bold style={{ fontSize: 17 }}>{atual.titulo}</Txt>
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    color: t.text,
+                    fontFamily: Fonts.serif,
+                    fontSize: isDesktop ? 18 : 16,
+                    fontWeight: '700',
+                  }}>
+                  {atual.titulo}
+                </Text>
               </View>
               <Pressable
                 onPress={() => void fecharTutorial(user.uid)}
-                hitSlop={8}
+                hitSlop={10}
                 style={{ padding: 4 }}>
                 <Ionicons name="close" size={22} color={t.textSecondary} />
               </Pressable>
             </View>
 
-            <Txt style={{ fontSize: 13, color: t.textSecondary }}>{atual.subtitulo}</Txt>
+            <Txt style={{ fontSize: 12.5, color: t.textSecondary }}>{atual.subtitulo}</Txt>
 
-            <ScrollView style={{ maxHeight: 190 }} contentContainerStyle={styles.dicasList}>
+            <ScrollView
+              style={{ flexShrink: 1 }}
+              showsVerticalScrollIndicator
+              contentContainerStyle={styles.dicasList}>
               {atual.dicas.map((dica, idx) => (
                 <View
                   key={idx}
-                  style={[styles.dicaRow, { backgroundColor: t.background, borderColor: t.border }]}>
-                  <Ionicons name="checkmark-circle" size={17} color={t.primary} style={{ marginTop: 1 }} />
-                  <Txt style={{ flex: 1, fontSize: 13.5, lineHeight: 19 }}>{dica}</Txt>
+                  style={[styles.dicaRow, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
+                  <Ionicons name="checkmark-circle" size={16} color={t.primary} style={{ marginTop: 2 }} />
+                  <Txt style={{ flex: 1, fontSize: 13, lineHeight: 18 }}>{dica}</Txt>
                 </View>
               ))}
             </ScrollView>
@@ -245,12 +315,13 @@ export function TutorialModal() {
               {PASSOS.map((_, idx) => (
                 <Pressable
                   key={idx}
+                  hitSlop={6}
                   onPress={() => setPasso(idx)}
                   style={[
                     styles.dot,
                     {
                       backgroundColor: idx === passo ? t.primary : t.border,
-                      width: idx === passo ? 20 : 8,
+                      width: idx === passo ? 18 : 7,
                     },
                   ]}
                 />
@@ -278,8 +349,8 @@ export function TutorialModal() {
                 <Pressable
                   onPress={() => void fecharTutorial(user.uid)}
                   style={[styles.primaryBtn, { backgroundColor: t.primary }]}>
-                  <Text style={{ color: t.onPrimary, fontWeight: '800', fontSize: 14 }}>
-                    Começar a jogar
+                  <Text style={{ color: t.onPrimary, fontWeight: '800', fontSize: 13.5 }}>
+                    Concluir
                   </Text>
                   <Ionicons name="checkmark" size={16} color={t.onPrimary} />
                 </Pressable>
@@ -287,7 +358,7 @@ export function TutorialModal() {
                 <Pressable
                   onPress={() => setPasso(Math.min(PASSOS.length - 1, passo + 1))}
                   style={[styles.primaryBtn, { backgroundColor: t.primary }]}>
-                  <Text style={{ color: t.onPrimary, fontWeight: '800', fontSize: 14 }}>
+                  <Text style={{ color: t.onPrimary, fontWeight: '800', fontSize: 13.5 }}>
                     Próximo
                   </Text>
                   <Ionicons name="arrow-forward" size={16} color={t.onPrimary} />
@@ -305,61 +376,56 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   dim: {
     position: 'absolute',
-    backgroundColor: 'rgba(0,0,0,0.72)',
+    backgroundColor: 'rgba(5, 8, 15, 0.76)',
   },
   spotlightBorder: {
     position: 'absolute',
     borderRadius: 14,
-    borderWidth: 2.5,
+    borderWidth: 2,
   },
   cardWrap: {
     alignItems: 'center',
-  },
-  cardCentered: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 20,
   },
   card: {
     width: '100%',
     maxWidth: 460,
     borderRadius: 20,
-    borderWidth: 2,
-    padding: 16,
-    gap: 10,
+    borderWidth: 1.5,
+    gap: 8,
     elevation: 12,
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   iconBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dicasList: { gap: 8 },
+  dicasList: { gap: 6 },
   dicaRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
     borderWidth: 1,
     borderRadius: 12,
-    padding: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     marginTop: 2,
   },
-  dot: { height: 8, borderRadius: 4 },
-  footer: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
+  dot: { height: 7, borderRadius: 4 },
+  footer: { flexDirection: 'row', alignItems: 'center', paddingTop: 2 },
   primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 16,
+    paddingHorizontal: 15,
     paddingVertical: 10,
     borderRadius: 12,
   },
