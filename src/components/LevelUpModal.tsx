@@ -4,7 +4,14 @@ import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react
 import { Button, Card, Label, SectionTitle, Txt } from '@/components/ficha-ui';
 import { Selector } from '@/components/selector';
 import { useTheme } from '@/hooks/use-theme';
-import { Feat5e, entriesParaTexto, listarTalentos } from '@/services/5etools';
+import {
+  Feat5e,
+  Subclass5e,
+  entriesParaTexto,
+  listarHabilidadesClasseESubclasse,
+  listarSubclasses,
+  listarTalentos,
+} from '@/services/5etools';
 import { setField, useFichaStore } from '@/store/useFichaStore';
 import { ATRIBUTOS, ATRIBUTO_NOMES, AtributoKey, Caracteristica } from '@/types/ficha';
 import { calcularSlotsPorClasseNivel, clamp, fmt, modificador, uid } from '@/utils/calc';
@@ -31,7 +38,10 @@ function LevelUpContent({ onClose }: { onClose: () => void }) {
 
   const [dadoRolado, setDadoRolado] = useState<number>(mediaDado);
   const [subclasse, setSubclasse] = useState(ficha?.subclasse ?? '');
+  const [subclasseSel, setSubclasseSel] = useState<Subclass5e | null>(null);
+  const [subclasses, setSubclasses] = useState<Subclass5e[] | null>(null);
   const [multiclasse, setMulticlasse] = useState(ficha?.multiclasse ?? '');
+  const [salvando, setSalvando] = useState(false);
 
   const temAsiPadrao = NIVEIS_ASI.includes(novoNivel);
   const [modoUpgrade, setModoUpgrade] = useState<'nenhum' | 'asi' | 'talento'>(temAsiPadrao ? 'asi' : 'nenhum');
@@ -42,6 +52,14 @@ function LevelUpContent({ onClose }: { onClose: () => void }) {
   const [talentoSel, setTalentoSel] = useState<Feat5e | null>(null);
   const [talentoCustomNome, setTalentoCustomNome] = useState('');
   const [talentoCustomDesc, setTalentoCustomDesc] = useState('');
+
+  useEffect(() => {
+    if (ficha?.classe && !subclasses) {
+      listarSubclasses(ficha.classe)
+        .then(setSubclasses)
+        .catch(() => setSubclasses([]));
+    }
+  }, [ficha?.classe, subclasses]);
 
   useEffect(() => {
     if (modoUpgrade === 'talento' && !talentos) {
@@ -60,42 +78,74 @@ function LevelUpContent({ onClose }: { onClose: () => void }) {
     setDadoRolado(r);
   };
 
-  const confirmar = () => {
-    setField('nivel', novoNivel);
-    setField('dadosVida.total', ficha.dadosVida.total + 1);
-    setField('pv.total', ficha.pv.total + ganhoPv);
-    setField('pv.atual', ficha.pv.atual + ganhoPv);
-    if (subclasse.trim() !== (ficha.subclasse ?? '')) setField('subclasse', subclasse.trim());
-    if (multiclasse.trim() !== (ficha.multiclasse ?? '')) setField('multiclasse', multiclasse.trim());
+  const confirmar = async () => {
+    if (salvando) return;
+    setSalvando(true);
+    try {
+      setField('nivel', novoNivel);
+      setField('dadosVida.total', ficha.dadosVida.total + 1);
+      setField('pv.total', ficha.pv.total + ganhoPv);
+      setField('pv.atual', ficha.pv.atual + ganhoPv);
+      const subFinal = subclasse.trim();
+      if (subFinal !== (ficha.subclasse ?? '')) setField('subclasse', subFinal);
+      if (multiclasse.trim() !== (ficha.multiclasse ?? '')) setField('multiclasse', multiclasse.trim());
 
-    const novosSlots = calcularSlotsPorClasseNivel(
-      ficha.conjurador.classe || ficha.classe,
-      novoNivel,
-      ficha.conjurador.slots,
-    );
-    if (novosSlots) setField('conjurador.slots', novosSlots);
+      const novosSlots = calcularSlotsPorClasseNivel(
+        ficha.conjurador.classe || ficha.classe,
+        novoNivel,
+        ficha.conjurador.slots,
+      );
+      if (novosSlots) setField('conjurador.slots', novosSlots);
 
-    if (modoUpgrade === 'asi') {
-      const novosAttrs = { ...ficha.atributos };
-      novosAttrs[asi1] = clamp(novosAttrs[asi1] + 1, 1, 30);
-      novosAttrs[asi2] = clamp(novosAttrs[asi2] + 1, 1, 30);
-      setField('atributos', novosAttrs);
-    } else if (modoUpgrade === 'talento') {
-      const nome = talentoCustomNome.trim() || talentoSel?.name;
-      if (nome) {
-        const descricao =
-          talentoCustomDesc.trim() ||
-          (talentoSel ? entriesParaTexto(talentoSel.entries) : '');
-        const novaCarac: Caracteristica = {
-          id: uid(),
-          nome,
-          origem: `Talento (Nv ${novoNivel})`,
-          descricao,
-        };
-        setField('caracteristicas', [...(ficha.caracteristicas ?? []), novaCarac]);
+      if (modoUpgrade === 'asi') {
+        const novosAttrs = { ...ficha.atributos };
+        novosAttrs[asi1] = clamp(novosAttrs[asi1] + 1, 1, 30);
+        novosAttrs[asi2] = clamp(novosAttrs[asi2] + 1, 1, 30);
+        setField('atributos', novosAttrs);
       }
+
+      const novasCaracs: Caracteristica[] = [...(ficha.caracteristicas ?? [])];
+      const jaExiste = (nome: string) =>
+        novasCaracs.some((c) => c.nome.trim().toLowerCase() === nome.trim().toLowerCase());
+
+      if (ficha.classe) {
+        const habs = await listarHabilidadesClasseESubclasse({
+          className: ficha.classe,
+          subclassName: subFinal || undefined,
+          subclassShortName: subclasseSel?.shortName,
+          subclassSource: subclasseSel?.source,
+          nivel: novoNivel,
+          incluirAnteriores: !ficha.subclasse && !!subFinal,
+        }).catch(() => []);
+        for (const h of habs) {
+          if (!jaExiste(h.nome)) {
+            novasCaracs.push({ id: uid(), ...h });
+          }
+        }
+      }
+
+      if (modoUpgrade === 'talento') {
+        const nome = talentoCustomNome.trim() || talentoSel?.name;
+        if (nome && !jaExiste(nome)) {
+          const descricao =
+            talentoCustomDesc.trim() ||
+            (talentoSel ? entriesParaTexto(talentoSel.entries) : '');
+          novasCaracs.push({
+            id: uid(),
+            nome,
+            origem: `Talento (Nv ${novoNivel})`,
+            descricao,
+          });
+        }
+      }
+
+      if (novasCaracs.length !== (ficha.caracteristicas ?? []).length) {
+        setField('caracteristicas', novasCaracs);
+      }
+      onClose();
+    } finally {
+      setSalvando(false);
     }
-    onClose();
   };
 
   const inputStyle = [styles.input, { borderColor: t.border, backgroundColor: t.input, color: t.text }];
@@ -142,10 +192,29 @@ function LevelUpContent({ onClose }: { onClose: () => void }) {
 
           <Card>
             <SectionTitle>2. Subclasse e Multiclasse (Opcional)</SectionTitle>
-            <Label>Subclasse / Arquétipo (geralmente escolhida no nível 3)</Label>
+            {ficha.classe ? (
+              <Selector<Subclass5e>
+                label="Selecionar Subclasse Oficial (5etools)"
+                placeholder="Selecione uma subclasse..."
+                items={subclasses}
+                loading={!subclasses}
+                value={subclasseSel}
+                onChange={(s) => {
+                  setSubclasseSel(s);
+                  if (s) setSubclasse(s.name);
+                }}
+                getKey={(s) => `${s.name}|${s.source}|${s.classSource}`}
+                getLabel={(s) => s.name}
+                getSub={(s) => `${s.source} · ${s.className}`}
+              />
+            ) : null}
+            <Label>Ou digite Subclasse Homebrew / Personalizada:</Label>
             <TextInput
               value={subclasse}
-              onChangeText={setSubclasse}
+              onChangeText={(v) => {
+                setSubclasse(v);
+                if (subclasseSel && v !== subclasseSel.name) setSubclasseSel(null);
+              }}
               placeholder="Ex.: Mestre de Batalha, Escola de Evocação..."
               placeholderTextColor={t.textSecondary}
               style={[inputStyle, { marginBottom: 10 }]}
@@ -272,7 +341,11 @@ function LevelUpContent({ onClose }: { onClose: () => void }) {
             ) : null}
           </Card>
 
-          <Button title={`Confirmar Nível ${novoNivel}`} onPress={confirmar} />
+          <Button
+            title={salvando ? 'Salvando...' : `Confirmar Nível ${novoNivel}`}
+            disabled={salvando}
+            onPress={confirmar}
+          />
         </ScrollView>
     </View>
   );

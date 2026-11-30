@@ -106,6 +106,9 @@ interface RawHomebrewData {
   race?: Race5e[];
   subrace?: (Race5e & { raceName?: string })[];
   class?: Class5e[];
+  subclass?: Subclass5e[];
+  classFeature?: ClassFeature5e[];
+  subclassFeature?: SubclassFeature5e[];
   spell?: (Spell5e & { classes?: unknown })[];
   feat?: Feat5e[];
   item?: Item5e[];
@@ -242,6 +245,35 @@ export interface Class5e {
   proficiency?: string[];
 }
 
+export interface Subclass5e {
+  name: string;
+  shortName?: string;
+  source: string;
+  className: string;
+  classSource: string;
+  spellcastingAbility?: string;
+}
+
+export interface ClassFeature5e {
+  name: string;
+  source: string;
+  className: string;
+  classSource: string;
+  level: number;
+  entries?: unknown[];
+}
+
+export interface SubclassFeature5e {
+  name: string;
+  source: string;
+  className: string;
+  classSource: string;
+  subclassShortName: string;
+  subclassSource: string;
+  level: number;
+  entries?: unknown[];
+}
+
 export interface Race5e {
   name: string;
   source: string;
@@ -325,6 +357,130 @@ export const listarClasses = async (): Promise<Class5e[]> => {
       return true;
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+};
+
+interface RawClassFile {
+  class?: Class5e[];
+  subclass?: Subclass5e[];
+  classFeature?: ClassFeature5e[];
+  subclassFeature?: SubclassFeature5e[];
+}
+
+async function carregarArquivosClasse(className: string): Promise<RawClassFile[]> {
+  const [idx, pacotesHb] = await Promise.all([
+    getJSON<Record<string, string>>('class/index.json'),
+    carregarPacotesTerceiros(),
+  ]);
+
+  const nomeNorm = className.trim().toLowerCase();
+  const chaveOficial = CLASSES_OFICIAIS.find((c) => c === nomeNorm);
+  const files = chaveOficial && idx[chaveOficial]
+    ? [idx[chaveOficial]]
+    : CLASSES_OFICIAIS.filter((c) => idx[c]).map((c) => idx[c]);
+
+  const oficiais = await Promise.all(
+    files.map((f) => getJSON<RawClassFile>(`class/${f}`)),
+  );
+
+  const terceiros: RawClassFile[] = pacotesHb.map((p) => ({
+    class: p.class?.map((c) => ({ ...c, source: p.code })),
+    subclass: p.subclass?.map((s) => ({ ...s, source: s.source || p.code })),
+    classFeature: p.classFeature,
+    subclassFeature: p.subclassFeature,
+  }));
+
+  return [...oficiais, ...terceiros];
+}
+
+/** Lista subclasses oficiais e de terceiros para a classe informada. */
+export const listarSubclasses = async (
+  className: string,
+  classSource?: string,
+): Promise<Subclass5e[]> => {
+  if (!className.trim()) return [];
+  const dados = await carregarArquivosClasse(className);
+  const nomeNorm = className.trim().toLowerCase();
+  const fonteNorm = classSource?.trim().toLowerCase();
+
+  const todas = dados.flatMap((d) => d.subclass ?? []).filter((s) => {
+    if ((s.className ?? '').toLowerCase() !== nomeNorm) return false;
+    if (fonteNorm && (s.classSource ?? '').toLowerCase() !== fonteNorm) {
+      // Ainda inclui subclasses de expansoes que estendem a classe base PHB/XPHB
+      return s.classSource?.toLowerCase() === 'phb' || s.classSource?.toLowerCase() === 'xphb';
+    }
+    return true;
+  });
+
+  const vistos = new Set<string>();
+  return todas
+    .filter((s) => {
+      const k = `${s.name}|${s.source}|${s.classSource}`;
+      if (vistos.has(k)) return false;
+      vistos.add(k);
+      return true;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+};
+
+/** Extrai habilidades de classe e subclasse para um nivel (ou ate o nivel, quando incluirAnteriores=true). */
+export const listarHabilidadesClasseESubclasse = async (params: {
+  className: string;
+  classSource?: string;
+  subclassName?: string;
+  subclassShortName?: string;
+  subclassSource?: string;
+  nivel: number;
+  incluirAnteriores?: boolean;
+}): Promise<{ nome: string; origem: string; descricao: string }[]> => {
+  if (!params.className.trim()) return [];
+  const dados = await carregarArquivosClasse(params.className);
+  const nomeNorm = params.className.trim().toLowerCase();
+  const fonteClasseNorm = params.classSource?.trim().toLowerCase();
+  const subNorm = (params.subclassShortName || params.subclassName || '').trim().toLowerCase();
+  const subFullNorm = (params.subclassName || '').trim().toLowerCase();
+  const subFonteNorm = params.subclassSource?.trim().toLowerCase();
+
+  const matchNivel = (lvl: number) =>
+    params.incluirAnteriores ? lvl <= params.nivel : lvl === params.nivel;
+
+  const resultado: { nome: string; origem: string; descricao: string }[] = [];
+  const vistos = new Set<string>();
+
+  for (const d of dados) {
+    for (const cf of d.classFeature ?? []) {
+      if ((cf.className ?? '').toLowerCase() !== nomeNorm) continue;
+      if (!matchNivel(cf.level)) continue;
+      if (fonteClasseNorm && (cf.classSource ?? '').toLowerCase() !== fonteClasseNorm) continue;
+      const chave = `cf|${cf.name.toLowerCase()}|${cf.level}`;
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+      resultado.push({
+        nome: cf.name,
+        origem: `${params.className} (Nv ${cf.level})`,
+        descricao: entriesParaTexto(cf.entries),
+      });
+    }
+
+    if (subNorm) {
+      for (const sf of d.subclassFeature ?? []) {
+        if ((sf.className ?? '').toLowerCase() !== nomeNorm) continue;
+        if (!matchNivel(sf.level)) continue;
+        const sfSub = (sf.subclassShortName ?? '').toLowerCase();
+        if (sfSub !== subNorm && sfSub !== subFullNorm) continue;
+        if (subFonteNorm && (sf.subclassSource ?? '').toLowerCase() !== subFonteNorm) continue;
+        const chave = `sf|${sf.name.toLowerCase()}|${sf.level}`;
+        if (vistos.has(chave)) continue;
+        vistos.add(chave);
+        resultado.push({
+          nome: sf.name,
+          origem: `${params.subclassName || params.subclassShortName} (Nv ${sf.level})`,
+          descricao: entriesParaTexto(sf.entries),
+        });
+      }
+    }
+  }
+
+  return resultado;
 };
 
 function mesclarAbility(

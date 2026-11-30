@@ -2,6 +2,7 @@ import {
   Background5e,
   Class5e,
   Race5e,
+  Subclass5e,
   bonusRacialFixo,
   deslocamentoEmMetros,
   extrairTracosEntries,
@@ -26,12 +27,16 @@ export interface DadosCriacao {
   nomeJogador: string;
   raca: Race5e | null;
   classe: Class5e | null;
+  subclasse?: Subclass5e | null;
   antecedente?: Background5e | null;
   atributos: Record<AtributoKey, number>;
   aplicarBonusRacial?: boolean;
+  /** Habilidades de classe/subclasse ja extraidas do 5etools */
+  habilidadesClasse?: { nome: string; origem: string; descricao: string }[];
   /** Campos opcionais para Homebrew */
   racaCustom?: string;
   classeCustom?: string;
+  subclasseCustom?: string;
   facesCustom?: number;
   habilidadeConjCustom?: AtributoKey | '';
   antecedenteCustom?: string;
@@ -55,6 +60,7 @@ export function montarFicha(userId: string, email: string, d: DadosCriacao): Omi
   f.jogador = d.nomeJogador.trim();
   f.raca = d.racaCustom?.trim() || d.raca?.name || '';
   f.classe = d.classeCustom?.trim() || d.classe?.name || '';
+  f.subclasse = d.subclasseCustom?.trim() || d.subclasse?.name || '';
   f.antecedente = d.antecedenteCustom?.trim() || d.antecedente?.name || '';
   f.atributos = attrs;
   f.ca = 10 + modificador(attrs.des);
@@ -67,7 +73,9 @@ export function montarFicha(userId: string, email: string, d: DadosCriacao): Omi
     if (k) f.salvaguardas[k] = true;
   }
 
-  const habilidade = d.habilidadeConjCustom ?? atributoDe5etools(d.classe?.spellcastingAbility);
+  const habilidade =
+    d.habilidadeConjCustom ??
+    atributoDe5etools(d.classe?.spellcastingAbility || d.subclasse?.spellcastingAbility);
   if (habilidade) {
     f.conjurador.classe = f.classe;
     f.conjurador.habilidade = habilidade;
@@ -75,10 +83,11 @@ export function montarFicha(userId: string, email: string, d: DadosCriacao): Omi
     if (slotsIniciais) f.conjurador.slots = slotsIniciais;
   }
 
-  // Extrai traços raciais e de antecedente do 5etools como cards expansíveis
+  // Extrai traços raciais, de antecedente e habilidades iniciais de classe/subclasse do 5etools
   const tracosRaca = extrairTracosEntries(d.raca?.entries, `Raça (${f.raca})`);
   const tracosBg = extrairTracosEntries(d.antecedente?.entries, `Antecedente (${f.antecedente})`);
-  f.caracteristicas = [...tracosRaca, ...tracosBg].map((t) => ({ id: uid(), ...t }));
+  const tracosClasse = d.habilidadesClasse ?? [];
+  f.caracteristicas = [...tracosRaca, ...tracosBg, ...tracosClasse].map((t) => ({ id: uid(), ...t }));
 
   return f;
 }

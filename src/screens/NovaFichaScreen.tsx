@@ -20,11 +20,14 @@ import {
   Background5e,
   Class5e,
   Race5e,
+  Subclass5e,
   bonusRacialFixo,
   deslocamentoEmMetros,
   listarAntecedentes,
   listarClasses,
+  listarHabilidadesClasseESubclasse,
   listarRacas,
+  listarSubclasses,
   textoBonusRacial,
 } from '@/services/5etools';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -46,6 +49,8 @@ export default function NovaFichaScreen() {
   const [nomeJogador, setNomeJogador] = useState('');
   const [raca, setRaca] = useState<Race5e | null>(null);
   const [classe, setClasse] = useState<Class5e | null>(null);
+  const [subclasse, setSubclasse] = useState<Subclass5e | null>(null);
+  const [subclasses, setSubclasses] = useState<Subclass5e[] | null>([]);
   const [antecedente, setAntecedente] = useState<Background5e | null>(null);
   const [aplicarBonusRacial, setAplicarBonusRacial] = useState(true);
 
@@ -53,6 +58,7 @@ export default function NovaFichaScreen() {
   const [usarHomebrew, setUsarHomebrew] = useState(false);
   const [racaCustom, setRacaCustom] = useState('');
   const [classeCustom, setClasseCustom] = useState('');
+  const [subclasseCustom, setSubclasseCustom] = useState('');
   const [facesCustom, setFacesCustom] = useState(8);
   const [habConjCustom, setHabConjCustom] = useState<AtributoKey | ''>('');
   const [antecedenteCustom, setAntecedenteCustom] = useState('');
@@ -67,6 +73,21 @@ export default function NovaFichaScreen() {
   const [antecedentes, setAntecedentes] = useState<Background5e[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
+
+  useEffect(() => {
+    if (!classe) return;
+    let vivo = true;
+    listarSubclasses(classe.name, classe.source)
+      .then((lista) => {
+        if (vivo) setSubclasses(lista);
+      })
+      .catch(() => {
+        if (vivo) setSubclasses([]);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [classe]);
 
   useEffect(() => {
     let vivo = true;
@@ -110,16 +131,32 @@ export default function NovaFichaScreen() {
   const finalizar = async () => {
     setSalvando(true);
     try {
+      const habilidadesClasse =
+        !usarHomebrew && classe
+          ? await listarHabilidadesClasseESubclasse({
+              className: classe.name,
+              classSource: classe.source,
+              subclassName: subclasse?.name,
+              subclassShortName: subclasse?.shortName,
+              subclassSource: subclasse?.source,
+              nivel: 1,
+              incluirAnteriores: true,
+            }).catch(() => [])
+          : [];
+
       const id = await criar(user.uid, user.email ?? '', {
         nomePersonagem,
         nomeJogador,
         raca: usarHomebrew ? null : raca,
         classe: usarHomebrew ? null : classe,
+        subclasse: usarHomebrew ? null : subclasse,
         antecedente: usarHomebrew ? null : antecedente,
         atributos,
         aplicarBonusRacial: !usarHomebrew && aplicarBonusRacial,
+        habilidadesClasse,
         racaCustom: usarHomebrew ? racaCustom : undefined,
         classeCustom: usarHomebrew ? classeCustom : undefined,
+        subclasseCustom: usarHomebrew ? subclasseCustom : undefined,
         facesCustom: usarHomebrew ? facesCustom : undefined,
         habilidadeConjCustom: usarHomebrew ? habConjCustom : undefined,
         antecedenteCustom: usarHomebrew ? antecedenteCustom : undefined,
@@ -240,11 +277,29 @@ export default function NovaFichaScreen() {
                     items={classes}
                     loading={carregando}
                     value={classe}
-                    onChange={setClasse}
+                    onChange={(c) => {
+                      setClasse(c);
+                      setSubclasse(null);
+                      setSubclasses(c ? null : []);
+                    }}
                     getKey={(c) => `${c.name}|${c.source}`}
                     getLabel={(c) => c.name}
                     getSub={(c) => `${c.source} · d${c.hd?.faces ?? '?'}`}
                   />
+
+                  {classe ? (
+                    <Selector<Subclass5e>
+                      label="Subclasse (Opcional)"
+                      placeholder="Selecione a subclasse (5etools)"
+                      items={subclasses}
+                      loading={subclasses === null}
+                      value={subclasse}
+                      onChange={setSubclasse}
+                      getKey={(s) => `${s.name}|${s.source}|${s.classSource}`}
+                      getLabel={(s) => s.name}
+                      getSub={(s) => `${s.source} · ${s.className}`}
+                    />
+                  ) : null}
 
                   <Selector<Background5e>
                     label="Antecedente (Opcional)"
@@ -277,6 +332,16 @@ export default function NovaFichaScreen() {
                       value={classeCustom}
                       onChangeText={setClasseCustom}
                       placeholder="Ex.: Caçador de Sangue"
+                      placeholderTextColor={t.textSecondary}
+                    />
+                  </View>
+                  <View>
+                    <Label>Subclasse Homebrew (Opcional)</Label>
+                    <TextInput
+                      style={input}
+                      value={subclasseCustom}
+                      onChangeText={setSubclasseCustom}
+                      placeholder="Ex.: Ordem do Fantasma"
                       placeholderTextColor={t.textSecondary}
                     />
                   </View>
