@@ -36,6 +36,8 @@ export interface LootMesaItem {
 
 export interface DadosMesa {
   codigo: string;
+  mestreUid?: string | null;
+  mestreNome?: string | null;
   turnoIdx: number;
   iniciativas: IniciativaItem[];
   rolagens: RolagemMesa[];
@@ -57,9 +59,14 @@ export function estadoSaudeMonstro(pvAtual?: number, pvTotal?: number): {
   return { texto: 'Gravemente ferido', nivel: 'critico' };
 }
 
-function docVazio(codigo: string): DadosMesa {
+function docVazio(
+  codigo: string,
+  mestre?: { uid: string; nome: string } | null,
+): DadosMesa {
   return {
     codigo,
+    mestreUid: mestre?.uid ?? null,
+    mestreNome: mestre?.nome ?? null,
     turnoIdx: 0,
     iniciativas: [],
     rolagens: [],
@@ -72,6 +79,7 @@ export function ouvirMesa(
   codigoRaw: string,
   cb: (dados: DadosMesa) => void,
   onError?: (e: Error) => void,
+  mestreInicial?: { uid: string; nome: string } | null,
 ): Unsubscribe {
   const codigo = codigoRaw.trim().toUpperCase();
   const ref = doc(db, 'mesas', codigo);
@@ -79,15 +87,44 @@ export function ouvirMesa(
     ref,
     (snap) => {
       if (snap.exists()) {
-        cb(snap.data() as DadosMesa);
+        const lido = snap.data() as DadosMesa;
+        // Se quem clicou em "Criar Sala" abriu uma sala que estava sem Mestre, assume automaticamente
+        if (mestreInicial && !lido.mestreUid) {
+          const atualizado: DadosMesa = {
+            ...lido,
+            mestreUid: mestreInicial.uid,
+            mestreNome: mestreInicial.nome,
+            updatedAt: Date.now(),
+          };
+          void setDoc(ref, atualizado).catch(() => {});
+          cb(atualizado);
+          return;
+        }
+        cb(lido);
       } else {
-        const inicial = docVazio(codigo);
+        const inicial = docVazio(codigo, mestreInicial);
         void setDoc(ref, inicial).catch(() => {});
         cb(inicial);
       }
     },
     onError,
   );
+}
+
+export async function definirMestreMesa(
+  codigoRaw: string,
+  mestre: { uid: string; nome: string } | null,
+) {
+  const codigo = codigoRaw.trim().toUpperCase();
+  const ref = doc(db, 'mesas', codigo);
+  const snap = await getDoc(ref);
+  const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
+  await setDoc(ref, {
+    ...atual,
+    mestreUid: mestre?.uid ?? null,
+    mestreNome: mestre?.nome ?? null,
+    updatedAt: Date.now(),
+  });
 }
 
 export async function registrarRolagemNaMesa(

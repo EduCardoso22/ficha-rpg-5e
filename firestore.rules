@@ -14,9 +14,23 @@ service cloud.firestore {
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
     }
 
-    // Salas de mesa ao vivo (Feed de Dados e Fila de Iniciativa do grupo)
+    // Salas de mesa ao vivo (com trava de 1 unico Mestre dono de mestreUid)
     match /mesas/{mesaId} {
-      allow read, write: if request.auth != null;
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && (
+        !('mestreUid' in request.resource.data) ||
+        request.resource.data.mestreUid == null ||
+        request.resource.data.mestreUid == request.auth.uid
+      );
+      allow update: if request.auth != null && (
+        resource.data.get('mestreUid', null) == null ||
+        request.resource.data.get('mestreUid', null) == resource.data.get('mestreUid', null) ||
+        resource.data.get('mestreUid', null) == request.auth.uid
+      );
+      allow delete: if request.auth != null && (
+        resource.data.get('mestreUid', null) == null ||
+        resource.data.get('mestreUid', null) == request.auth.uid
+      );
     }
 
     // Perfis públicos de jogadores e lista de amigos

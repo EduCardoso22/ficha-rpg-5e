@@ -132,6 +132,7 @@ export default function MesaScreen() {
     setRolagemOculta,
     setFichaAtivaMesaId,
     conectarMesa,
+    definirMestreSala,
     desconectarMesa,
     adicionarIniciativaManual,
     alterarPvIniciativaMesa,
@@ -186,6 +187,19 @@ export default function MesaScreen() {
 
   const fichaAtiva = minhas.find((f) => f.id === fichaAtivaMesaId) ?? minhas[0] ?? null;
   const todasFichasGrupo = [...compartilhadas, ...minhas];
+
+  const nomeMestreUsuario =
+    (user.email ? user.email.split('@')[0] : '') || fichaAtiva?.jogador || 'Mestre';
+
+  // Trava de 1 unico Mestre por sala conectada:
+  // Se a sala ja possui mestreUid de outro usuario, os demais ficam bloqueados em 'jogador'.
+  const mestreUidSala = dadosMesa?.mestreUid ?? null;
+  const souMestreDaSala = codigoMesa ? !!mestreUidSala && mestreUidSala === user.uid : false;
+  const salaSemMestre = !!codigoMesa && !!dadosMesa && !mestreUidSala;
+  const visaoMestrePermitida = codigoMesa ? souMestreDaSala : true;
+  const papelEfetivo: 'jogador' | 'mestre' = visaoMestrePermitida ? papelMesa : 'jogador';
+  const abaEfetiva: 'combate' | 'loot' | 'escudo' =
+    !visaoMestrePermitida && abaMesa === 'escudo' ? 'combate' : abaMesa;
 
   const avisar = (titulo: string, msg: string) => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') window.alert(`${titulo}: ${msg}`);
@@ -247,13 +261,42 @@ export default function MesaScreen() {
     }
   };
 
-  const criarSalaAleatoria = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let sufixo = '';
-    for (let i = 0; i < 4; i++) sufixo += chars[Math.floor(Math.random() * chars.length)];
-    const gerado = `MESA-${sufixo}`;
-    setInputMesa(gerado);
-    conectarMesa(gerado);
+  const criarSalaComoMestre = () => {
+    const digitado = inputMesa.trim().toUpperCase();
+    let codigoAlvo = digitado;
+    if (!codigoAlvo) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let sufixo = '';
+      for (let i = 0; i < 4; i++) sufixo += chars[Math.floor(Math.random() * chars.length)];
+      codigoAlvo = `MESA-${sufixo}`;
+    }
+    setInputMesa(codigoAlvo);
+    setPapelMesa('mestre');
+    conectarMesa(codigoAlvo, { uid: user.uid, nome: nomeMestreUsuario });
+  };
+
+  const entrarNaSalaComoJogador = () => {
+    if (!inputMesa.trim()) return;
+    setPapelMesa('jogador');
+    conectarMesa(inputMesa, null);
+  };
+
+  const assumirMestreDaSala = async () => {
+    try {
+      await definirMestreSala({ uid: user.uid, nome: nomeMestreUsuario });
+      setPapelMesa('mestre');
+    } catch (e) {
+      avisar('Não foi possível assumir como Mestre', (e as Error).message);
+    }
+  };
+
+  const liberarCargoMestre = async () => {
+    try {
+      await definirMestreSala(null);
+      setPapelMesa('jogador');
+    } catch (e) {
+      avisar('Erro ao liberar cargo', (e as Error).message);
+    }
   };
 
   const inputStyle = [styles.input, { borderColor: t.border, backgroundColor: t.input, color: t.text }];
@@ -305,10 +348,15 @@ export default function MesaScreen() {
                   <Button
                     title="Entrar"
                     icon="enter-outline"
-                    onPress={() => conectarMesa(inputMesa)}
+                    onPress={entrarNaSalaComoJogador}
                     disabled={!inputMesa.trim()}
                   />
-                  <Button title="Criar Sala" icon="add-circle-outline" variant="ghost" onPress={criarSalaAleatoria} />
+                  <Button
+                    title="Criar Sala (Mestre)"
+                    icon="shield-half-outline"
+                    variant="ghost"
+                    onPress={criarSalaComoMestre}
+                  />
                 </>
               )}
             </TutorialTarget>
@@ -316,36 +364,88 @@ export default function MesaScreen() {
 
           <View style={[styles.divider, { backgroundColor: t.border }]} />
 
-          {/* Papel na Sessao + Som + Rolagem Oculta */}
+          {/* Papel na Sessao (Travado em 1 unico Mestre por sala) + Som + Rolagem Oculta */}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              {(['jogador', 'mestre'] as const).map((p) => {
-                const ativo = papelMesa === p;
-                return (
-                  <Pressable
-                    key={p}
-                    onPress={() => {
-                      setPapelMesa(p);
-                      if (p === 'jogador') setRolagemOculta(false);
-                    }}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              {visaoMestrePermitida ? (
+                <>
+                  {(['jogador', 'mestre'] as const).map((p) => {
+                    const ativo = papelEfetivo === p;
+                    return (
+                      <Pressable
+                        key={p}
+                        onPress={() => {
+                          setPapelMesa(p);
+                          if (p === 'jogador') setRolagemOculta(false);
+                        }}
+                        style={[
+                          styles.rolePill,
+                          {
+                            borderColor: ativo ? t.primary : t.border,
+                            backgroundColor: ativo ? t.primary : t.backgroundSelected,
+                          },
+                        ]}>
+                        <Ionicons
+                          name={p === 'mestre' ? 'shield-half' : 'person'}
+                          size={14}
+                          color={ativo ? t.onPrimary : t.text}
+                        />
+                        <Text style={{ color: ativo ? t.onPrimary : t.text, fontWeight: '700', fontSize: 12.5 }}>
+                          {p === 'mestre' ? 'Visão do Mestre' : 'Visão de Jogador'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                  {souMestreDaSala ? (
+                    <Pressable
+                      onPress={() => void liberarCargoMestre()}
+                      style={[styles.rolePill, { borderColor: t.border, backgroundColor: t.backgroundSelected }]}>
+                      <Ionicons name="swap-horizontal-outline" size={14} color={t.textSecondary} />
+                      <Text style={{ color: t.textSecondary, fontWeight: '700', fontSize: 12 }}>
+                        Passar Mestre
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <View
                     style={[
                       styles.rolePill,
-                      {
-                        borderColor: ativo ? t.primary : t.border,
-                        backgroundColor: ativo ? t.primary : t.backgroundSelected,
-                      },
+                      { borderColor: t.primary, backgroundColor: t.primary },
                     ]}>
-                    <Ionicons
-                      name={p === 'mestre' ? 'shield-half' : 'person'}
-                      size={14}
-                      color={ativo ? t.onPrimary : t.text}
-                    />
-                    <Text style={{ color: ativo ? t.onPrimary : t.text, fontWeight: '700', fontSize: 12.5 }}>
-                      {p === 'mestre' ? 'Visão do Mestre' : 'Visão de Jogador'}
+                    <Ionicons name="person" size={14} color={t.onPrimary} />
+                    <Text style={{ color: t.onPrimary, fontWeight: '700', fontSize: 12.5 }}>
+                      Visão de Jogador
                     </Text>
-                  </Pressable>
-                );
-              })}
+                  </View>
+
+                  {salaSemMestre ? (
+                    <Pressable
+                      onPress={() => void assumirMestreDaSala()}
+                      style={[
+                        styles.rolePill,
+                        { borderColor: t.primary, backgroundColor: t.backgroundSelected },
+                      ]}>
+                      <Ionicons name="shield-half-outline" size={14} color={t.primary} />
+                      <Text style={{ color: t.primary, fontWeight: '700', fontSize: 12.5 }}>
+                        Assumir como Mestre
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <View
+                      style={[
+                        styles.rolePill,
+                        { borderColor: t.border, backgroundColor: t.backgroundSelected },
+                      ]}>
+                      <Ionicons name="lock-closed-outline" size={13} color={t.textSecondary} />
+                      <Text style={{ color: t.textSecondary, fontWeight: '700', fontSize: 12 }}>
+                        Mestre da Sala: {dadosMesa?.mestreNome || 'Definido'}
+                      </Text>
+                    </View>
+                  )}
+                </>
+              )}
             </View>
 
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -368,7 +468,7 @@ export default function MesaScreen() {
                 </Text>
               </Pressable>
 
-              {papelMesa === 'mestre' ? (
+              {papelEfetivo === 'mestre' ? (
                 <Pressable
                   onPress={() => setRolagemOculta(!rolagemOculta)}
                   style={[
@@ -392,7 +492,7 @@ export default function MesaScreen() {
           </View>
 
           {/* Seletor de Personagem Ativo do Jogador */}
-          {papelMesa === 'jogador' && minhas.length > 0 ? (
+          {papelEfetivo === 'jogador' && minhas.length > 0 ? (
             <View style={{ marginTop: 12, gap: 6 }}>
               <Label style={{ marginBottom: 0 }}>Seu Personagem Ativo na Mesa (recebe Loot e assina rolagens)</Label>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -423,7 +523,7 @@ export default function MesaScreen() {
           <View style={{ marginTop: 12, gap: 6 }}>
             <Label style={{ marginBottom: 0 }}>Rolagem Rápida na Mesa</Label>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {papelMesa === 'jogador' && fichaAtiva ? (
+              {papelEfetivo === 'jogador' && fichaAtiva ? (
                 <Pressable
                   onPress={() =>
                     rolarD20('Iniciativa', iniciativa(fichaAtiva), 'normal', {
@@ -442,7 +542,7 @@ export default function MesaScreen() {
                   onPress={() => {
                     if (faces === 20) {
                       rolarD20('Rolagem d20', 0, 'normal', {
-                        nomePersonagem: papelMesa === 'mestre' ? 'Mestre' : fichaAtiva?.titulo,
+                        nomePersonagem: papelEfetivo === 'mestre' ? 'Mestre' : fichaAtiva?.titulo,
                       });
                     } else {
                       rolarFormula(`Rolagem d${faces}`, `1d${faces}`);
@@ -460,24 +560,30 @@ export default function MesaScreen() {
         <View style={[styles.subTabsBar, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
           {(
             [
-              { id: 'combate', label: 'Combate e Feed', icone: 'flash-outline' },
+              { id: 'combate' as const, label: 'Combate e Feed', icone: 'flash-outline' as const },
               {
-                id: 'loot',
+                id: 'loot' as const,
                 label: `Baú de Loot (${(dadosMesa?.loot ?? []).filter((l) => !l.coletadoPor).length})`,
-                icone: 'Recording-outline' as keyof typeof Ionicons.glyphMap,
+                icone: 'cube-outline' as const,
               },
-              { id: 'escudo', label: `Escudo (${todasFichasGrupo.length})`, icone: 'shield-half-outline' },
-            ] as const
+              ...(visaoMestrePermitida
+                ? [
+                    {
+                      id: 'escudo' as const,
+                      label: `Escudo (${todasFichasGrupo.length})`,
+                      icone: 'shield-half-outline' as const,
+                    },
+                  ]
+                : []),
+            ]
           ).map((ab) => {
-            const ativo = abaMesa === ab.id;
-            const iconeReal: keyof typeof Ionicons.glyphMap =
-              ab.id === 'loot' ? 'cube-outline' : ab.icone;
+            const ativo = abaEfetiva === ab.id;
             return (
               <Pressable
                 key={ab.id}
                 onPress={() => setAbaMesa(ab.id)}
                 style={[styles.subTabBtn, ativo && { backgroundColor: t.primary }]}>
-                <Ionicons name={iconeReal} size={15} color={ativo ? t.onPrimary : t.textSecondary} />
+                <Ionicons name={ab.icone} size={15} color={ativo ? t.onPrimary : t.textSecondary} />
                 <Text style={{ color: ativo ? t.onPrimary : t.textSecondary, fontWeight: '700', fontSize: 12.5 }}>
                   {ab.label}
                 </Text>
@@ -487,21 +593,21 @@ export default function MesaScreen() {
         </View>
 
         {/* ================= ABA 1: COMBATE & FEED ================= */}
-        {abaMesa === 'combate' ? (
+        {abaEfetiva === 'combate' ? (
           <View style={isDesktop ? styles.cols2 : styles.mobileStack}>
             {/* Coluna Esquerda: Ordem de Iniciativa e Monstros */}
             <View style={isDesktop ? { flex: 1.25 } : undefined}>
               <Card>
                 <SectionTitle
                   right={
-                    codigoMesa && dadosMesa ? (
+                    codigoMesa && dadosMesa && papelEfetivo === 'mestre' ? (
                       <View style={{ flexDirection: 'row', gap: 6 }}>
                         <Pressable
                           onPress={() => void avancarTurnoMesa()}
                           style={[styles.smallBtn, { backgroundColor: t.primary }]}>
                           <Text style={{ color: t.onPrimary, fontSize: 11.5, fontWeight: '800' }}>Próximo Turno</Text>
                         </Pressable>
-                        {papelMesa === 'mestre' && dadosMesa.iniciativas.length > 0 ? (
+                        {dadosMesa.iniciativas.length > 0 ? (
                           <Pressable
                             onPress={() => void limparIniciativasMesa()}
                             style={[styles.smallBtn, { backgroundColor: t.backgroundSelected }]}>
@@ -566,7 +672,7 @@ export default function MesaScreen() {
 
                               {/* PV Exato apenas para o Mestre; Estado Descritivo para Jogadores */}
                               {item.ehMonstro && item.pvTotal !== undefined ? (
-                                papelMesa === 'mestre' ? (
+                                papelEfetivo === 'mestre' ? (
                                   <Text style={{ color: corSaude, fontFamily: Fonts.mono, fontSize: 12, fontWeight: '700', marginTop: 2 }}>
                                     PV {item.pvAtual ?? item.pvTotal}/{item.pvTotal}
                                     {item.ca ? ` · CA ${item.ca}` : ''} ({saude.texto})
@@ -579,7 +685,7 @@ export default function MesaScreen() {
                               ) : null}
                             </View>
 
-                            {papelMesa === 'mestre' ? (
+                            {papelEfetivo === 'mestre' ? (
                               <IconButton
                                 name="close-circle-outline"
                                 size={19}
@@ -590,7 +696,7 @@ export default function MesaScreen() {
                           </View>
 
                           {/* Controles de PV do Monstro Exclusivos para o Mestre */}
-                          {papelMesa === 'mestre' && item.ehMonstro && item.pvTotal !== undefined ? (
+                          {papelEfetivo === 'mestre' && item.ehMonstro && item.pvTotal !== undefined ? (
                             <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
                               {[-5, -1, 1, 5].map((delta) => (
                                 <Pressable
@@ -623,7 +729,7 @@ export default function MesaScreen() {
                 )}
 
                 {/* Painel do Mestre para Adicionar Criatura Manual ou do Bestiario */}
-                {codigoMesa && papelMesa === 'mestre' ? (
+                {codigoMesa && papelEfetivo === 'mestre' ? (
                   <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: t.border, gap: 8 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Label style={{ marginBottom: 0 }}>Adicionar Monstro / NPC</Label>
@@ -711,7 +817,7 @@ export default function MesaScreen() {
             <View style={isDesktop ? { flex: 1 } : undefined}>
               <Card>
                 <SectionTitle>Feed de Rolagens</SectionTitle>
-                {papelMesa === 'mestre' && historico.some((h) => h.oculta) ? (
+                {papelEfetivo === 'mestre' && historico.some((h) => h.oculta) ? (
                   <View style={{ marginBottom: 10, gap: 6 }}>
                     <Label style={{ color: t.primary, marginBottom: 0 }}>Suas Rolagens Ocultas (só você vê)</Label>
                     {historico
@@ -774,9 +880,9 @@ export default function MesaScreen() {
         ) : null}
 
         {/* ================= ABA 2: BAU DE LOOT E RECOMPENSAS ================= */}
-        {abaMesa === 'loot' ? (
+        {abaEfetiva === 'loot' ? (
           <View style={isDesktop ? styles.cols2 : styles.mobileStack}>
-            {papelMesa === 'mestre' ? (
+            {papelEfetivo === 'mestre' ? (
               <View style={isDesktop ? { flex: 1 } : undefined}>
                 <Card>
                   <SectionTitle>Enviar Recompensa para a Sala</SectionTitle>
@@ -899,7 +1005,7 @@ export default function MesaScreen() {
               <Card>
                 <SectionTitle
                   right={
-                    papelMesa === 'mestre' && (dadosMesa?.loot ?? []).some((l) => l.coletadoPor) ? (
+                    papelEfetivo === 'mestre' && (dadosMesa?.loot ?? []).some((l) => l.coletadoPor) ? (
                       <Pressable onPress={() => void limparLootColetados()}>
                         <Txt bold style={{ color: t.primary, fontSize: 12 }}>Limpar coletados</Txt>
                       </Pressable>
@@ -957,7 +1063,7 @@ export default function MesaScreen() {
         ) : null}
 
         {/* ================= ABA 3: ESCUDO DO MESTRE ================= */}
-        {abaMesa === 'escudo' ? (
+        {abaEfetiva === 'escudo' && visaoMestrePermitida ? (
           <View style={{ gap: 12 }}>
             <SectionTitle>Visão em Tempo Real do Grupo ({todasFichasGrupo.length})</SectionTitle>
             {todasFichasGrupo.length === 0 ? (

@@ -6,6 +6,7 @@ import {
   atualizarIniciativasMesa,
   atualizarLootMesa,
   DadosMesa,
+  definirMestreMesa,
   IniciativaItem,
   LootMesaItem,
   ouvirMesa,
@@ -13,6 +14,7 @@ import {
 } from '@/services/mesa';
 import { dispararEfeitoDado } from '@/utils/efeitosDados';
 
+import { useAuthStore } from './useAuthStore';
 import { useFichasListStore } from './useFichasListStore';
 import { useFichaStore } from './useFichaStore';
 
@@ -50,7 +52,8 @@ interface DiceState {
   toggleEfeitos: () => void;
   setRolagemOculta: (v: boolean) => void;
   setFichaAtivaMesaId: (id: string | null) => void;
-  conectarMesa: (codigo: string) => void;
+  conectarMesa: (codigo: string, mestreInicial?: { uid: string; nome: string } | null) => void;
+  definirMestreSala: (mestre: { uid: string; nome: string } | null) => Promise<void>;
   desconectarMesa: () => void;
   adicionarIniciativaManual: (
     nome: string,
@@ -140,12 +143,31 @@ export const useDiceStore = create<DiceState>((set, get) => {
 
     setFichaAtivaMesaId: (id) => set({ fichaAtivaMesaId: id }),
 
-    conectarMesa: (codigoRaw) => {
+    conectarMesa: (codigoRaw, mestreInicial = null) => {
       const codigo = codigoRaw.trim().toUpperCase();
       if (!codigo) return;
       unsubMesa?.();
       set({ codigoMesa: codigo });
-      unsubMesa = ouvirMesa(codigo, (dadosMesa) => set({ dadosMesa }));
+      unsubMesa = ouvirMesa(
+        codigo,
+        (dadosMesa) => {
+          const meuUid = useAuthStore.getState().user?.uid;
+          const souMestre = !!dadosMesa.mestreUid && dadosMesa.mestreUid === meuUid;
+          set((atual) => ({
+            dadosMesa,
+            rolagemOculta: souMestre ? atual.rolagemOculta : false,
+          }));
+        },
+        undefined,
+        mestreInicial,
+      );
+    },
+
+    definirMestreSala: async (mestre) => {
+      const { codigoMesa } = get();
+      if (!codigoMesa) return;
+      await definirMestreMesa(codigoMesa, mestre);
+      if (!mestre) set({ rolagemOculta: false });
     },
 
     desconectarMesa: () => {
