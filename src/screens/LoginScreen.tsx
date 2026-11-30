@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -12,16 +12,38 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Txt } from '@/components/ficha-ui';
+import { DesktopBreakpoint } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { resetPassword, signIn, signInAsGuest, signUp, traduzErroAuth } from '@/services/auth';
 
+const DESTAQUES = [
+  {
+    icone: 'document-text-outline' as const,
+    titulo: 'Fichas 5e + Homebrew',
+    texto: 'Raças, classes, subclasses e magias do 5etools ou customizadas.',
+  },
+  {
+    icone: 'dice-d20' as const,
+    titulo: 'Rolagens com Contexto',
+    texto: 'Dados integrados com vantagem, desvantagem e alertas de condição.',
+  },
+  {
+    icone: 'people-outline' as const,
+    titulo: 'Mesa ao Vivo e Escudo',
+    texto: 'Iniciativa em tempo real, feed de rolagens e fichas compartilhadas.',
+  },
+];
+
 export default function LoginScreen() {
   const t = useTheme();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= DesktopBreakpoint;
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [cadastro, setCadastro] = useState(false);
@@ -33,7 +55,6 @@ export default function LoginScreen() {
     setMsg(null);
     try {
       await (cadastro ? signUp(email, senha) : signIn(email, senha));
-      // O redirecionamento é feito pelo guard em _layout (Stack.Protected)
     } catch (e) {
       const code = (e as { code?: string })?.code ?? '';
       const textoErro =
@@ -72,6 +93,7 @@ export default function LoginScreen() {
   };
 
   const input = [styles.input, { backgroundColor: t.input, borderColor: t.border, color: t.text }];
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: t.background }]}>
       <KeyboardAvoidingView
@@ -80,93 +102,145 @@ export default function LoginScreen() {
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.scrollContent}>
-          <View
-            style={[
-              styles.container,
-              styles.editorialCard,
-              {
-                backgroundColor: t.backgroundElement,
-                borderColor: t.border,
-                borderTopColor: t.primary,
-              },
-            ]}>
-            <Image
-              source={require('../../assets/images/splash-icon.png')}
-              style={styles.logo}
-              resizeMode="contain"
-            />
-            <Text style={[styles.title, { color: t.text }]}>Fichas D&D</Text>
-            <Txt style={{ textAlign: 'center', marginBottom: 18, color: t.textSecondary }}>
-              {cadastro ? 'Crie sua conta de aventureiro' : 'Entre para acessar suas fichas e campanhas'}
-            </Txt>
-            <TextInput
-              style={input}
-              value={email}
-              onChangeText={(v) => {
-                setEmail(v);
-                if (msg) setMsg(null);
-              }}
-              placeholder="E-mail"
-              placeholderTextColor={t.textSecondary}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              autoComplete="email"
-            />
-            <TextInput
-              style={input}
-              value={senha}
-              onChangeText={(v) => {
-                setSenha(v);
-                if (msg) setMsg(null);
-              }}
-              placeholder="Senha"
-              placeholderTextColor={t.textSecondary}
-              secureTextEntry
-              autoCapitalize="none"
-              onSubmitEditing={enviar}
-            />
-            {msg ? (
-              <View style={[styles.errorBox, { borderColor: t.danger }]}>
-                <Ionicons name="alert-circle" size={18} color={t.danger} />
-                <Text style={[styles.errorText, { color: t.danger }]}>{msg}</Text>
+          <View style={[styles.shell, isDesktop ? styles.shellDesktop : null]}>
+            {isDesktop ? (
+              <View style={styles.heroCol}>
+                <View style={[styles.badgePill, { borderColor: t.primary, backgroundColor: t.backgroundElement }]}>
+                  <MaterialCommunityIcons name="dice-d20" size={16} color={t.primary} />
+                  <Text style={{ color: t.primary, fontWeight: '800', fontSize: 12 }}>
+                    D&D 5a Edição · Web e Android
+                  </Text>
+                </View>
+
+                <Text style={[styles.heroTitle, { color: t.text }]}>
+                  Suas fichas e sua mesa em um só lugar.
+                </Text>
+                <Txt style={[styles.heroSub, { color: t.textSecondary }]}>
+                  Crie personagens em minutos, role direto da ficha e acompanhe o combate em tempo real com seus amigos.
+                </Txt>
+
+                <View style={styles.featureList}>
+                  {DESTAQUES.map((d) => (
+                    <View
+                      key={d.titulo}
+                      style={[
+                        styles.featureCard,
+                        { backgroundColor: t.backgroundElement, borderColor: t.border },
+                      ]}>
+                      <View style={[styles.featureIcon, { backgroundColor: t.backgroundSelected }]}>
+                        {d.icone === 'dice-d20' ? (
+                          <MaterialCommunityIcons name="dice-d20" size={20} color={t.primary} />
+                        ) : (
+                          <Ionicons name={d.icone} size={20} color={t.primary} />
+                        )}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Txt bold style={{ fontSize: 15 }}>{d.titulo}</Txt>
+                        <Txt style={{ fontSize: 13, color: t.textSecondary }}>{d.texto}</Txt>
+                      </View>
+                    </View>
+                  ))}
+                </View>
               </View>
             ) : null}
-            {busy ? (
-              <ActivityIndicator color={t.primary} />
-            ) : (
-              <Button
-                title={cadastro ? 'Cadastrar' : 'Entrar'}
-                onPress={enviar}
-                disabled={!email || senha.length < 6}
+
+            <View
+              style={[
+                styles.container,
+                styles.editorialCard,
+                {
+                  backgroundColor: t.backgroundElement,
+                  borderColor: t.border,
+                  borderTopColor: t.primary,
+                },
+              ]}>
+              <Image
+                source={require('../../assets/images/splash-icon.png')}
+                style={styles.logo}
+                resizeMode="contain"
               />
-            )}
-            <Button
-              title={cadastro ? 'Já tenho conta' : 'Criar conta'}
-              variant="ghost"
-              onPress={() => {
-                setCadastro((v) => !v);
-                setMsg(null);
-              }}
-            />
-            {!cadastro ? <Button title="Esqueci a senha" variant="ghost" onPress={esqueci} /> : null}
-            <View style={[styles.divider, { backgroundColor: t.border }]} />
-            <Button
-              title="Continuar como Convidado (Offline)"
-              variant="ghost"
-              onPress={entrarConvidado}
-              disabled={busy}
-            />
-            <Pressable
-              onPress={() => Linking.openURL('https://instagram.com/Edu0_22_')}
-              style={styles.credits}>
-              <Text style={[styles.creditsTxt, { color: t.textSecondary }]}>
-                Desenvolvido por Eduardo Cardoso Oliveira
-              </Text>
-              <View style={styles.instaRow}>
-                <Ionicons name="logo-instagram" size={14} color={t.primary} />
-                <Text style={[styles.creditsLink, { color: t.primary }]}>@Edu0_22_</Text>
+              <Text style={[styles.title, { color: t.text }]}>Fichas D&D</Text>
+              <Txt style={{ textAlign: 'center', marginBottom: 14, color: t.textSecondary }}>
+                {cadastro ? 'Crie sua conta para salvar na nuvem' : 'Acesse sua conta ou entre como convidado'}
+              </Txt>
+              <TextInput
+                style={input}
+                value={email}
+                onChangeText={(v) => {
+                  setEmail(v);
+                  if (msg) setMsg(null);
+                }}
+                placeholder="E-mail"
+                placeholderTextColor={t.textSecondary}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                autoComplete="email"
+              />
+              <TextInput
+                style={input}
+                value={senha}
+                onChangeText={(v) => {
+                  setSenha(v);
+                  if (msg) setMsg(null);
+                }}
+                placeholder="Senha"
+                placeholderTextColor={t.textSecondary}
+                secureTextEntry
+                autoCapitalize="none"
+                onSubmitEditing={enviar}
+              />
+              {msg ? (
+                <View style={[styles.errorBox, { borderColor: t.danger }]}>
+                  <Ionicons name="alert-circle" size={18} color={t.danger} />
+                  <Text style={[styles.errorText, { color: t.danger }]}>{msg}</Text>
+                </View>
+              ) : null}
+              {busy ? (
+                <ActivityIndicator color={t.primary} />
+              ) : (
+                <Button
+                  title={cadastro ? 'Cadastrar' : 'Entrar'}
+                  onPress={enviar}
+                  disabled={!email || senha.length < 6}
+                />
+              )}
+              <Button
+                title={cadastro ? 'Já tenho conta' : 'Criar conta'}
+                variant="ghost"
+                onPress={() => {
+                  setCadastro((v) => !v);
+                  setMsg(null);
+                }}
+              />
+              {!cadastro ? <Button title="Esqueci a senha" variant="ghost" onPress={esqueci} /> : null}
+              <View style={[styles.divider, { backgroundColor: t.border }]} />
+              <Button
+                title="Entrar como Convidado"
+                variant="ghost"
+                onPress={entrarConvidado}
+                disabled={busy}
+              />
+              <View style={styles.credits}>
+                <Text style={[styles.creditsTxt, { color: t.textSecondary }]}>
+                  Por Eduardo Cardoso Oliveira
+                </Text>
+                <View style={styles.linksRow}>
+                  <Pressable
+                    onPress={() => Linking.openURL('https://github.com/EduCardoso22/ficha-rpg-5e')}
+                    style={styles.instaRow}>
+                    <Ionicons name="logo-github" size={14} color={t.primary} />
+                    <Text style={[styles.creditsLink, { color: t.primary }]}>GitHub</Text>
+                  </Pressable>
+                  <Text style={{ color: t.textSecondary, fontSize: 12 }}>·</Text>
+                  <Pressable
+                    onPress={() => Linking.openURL('https://instagram.com/Edu0_22_')}
+                    style={styles.instaRow}>
+                    <Ionicons name="logo-instagram" size={14} color={t.primary} />
+                    <Text style={[styles.creditsLink, { color: t.primary }]}>@Edu0_22_</Text>
+                  </Pressable>
+                </View>
               </View>
-            </Pressable>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -178,20 +252,51 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { flexGrow: 1, justifyContent: 'center', padding: 24 },
-  container: { width: '100%', maxWidth: 440, alignSelf: 'center', gap: 12 },
+  shell: { width: '100%', maxWidth: 1020, alignSelf: 'center', alignItems: 'center' },
+  shellDesktop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 40 },
+  heroCol: { flex: 1, gap: 14, paddingRight: 8 },
+  badgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  heroTitle: { fontSize: 38, fontWeight: '900', lineHeight: 44 },
+  heroSub: { fontSize: 16, lineHeight: 24 },
+  featureList: { gap: 10, marginTop: 6 },
+  featureCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+  },
+  featureIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  container: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: 12 },
   editorialCard: {
     borderWidth: 1,
     borderTopWidth: 4,
     borderRadius: 20,
-    padding: 28,
+    padding: 26,
     shadowColor: '#000',
     shadowOpacity: 0.25,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
-  logo: { width: 88, height: 88, alignSelf: 'center', marginBottom: 4 },
-  title: { fontSize: 34, fontWeight: '900', textAlign: 'center' },
+  logo: { width: 80, height: 80, alignSelf: 'center', marginBottom: 2 },
+  title: { fontSize: 30, fontWeight: '900', textAlign: 'center' },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
   errorBox: {
     flexDirection: 'row',
@@ -205,8 +310,9 @@ const styles = StyleSheet.create({
   },
   errorText: { fontSize: 14, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   divider: { height: 1, marginVertical: 4 },
-  credits: { marginTop: 16, alignItems: 'center', gap: 4 },
+  credits: { marginTop: 12, alignItems: 'center', gap: 4 },
   creditsTxt: { fontSize: 12, textAlign: 'center' },
+  linksRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   instaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   creditsLink: { fontSize: 12, fontWeight: '700' },
 });

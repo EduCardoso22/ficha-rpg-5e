@@ -1,10 +1,10 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   Modal,
   Platform,
   Pressable,
@@ -32,7 +32,105 @@ import {
 import { Ficha } from '@/types/ficha';
 import { cdMagia, fmt, iniciativa, intuicaoPassiva, percepcaoPassiva } from '@/utils/calc';
 
-type Item = { header: string } | { ficha: Ficha; compartilhada: boolean };
+function FichaCard({
+  ficha,
+  compartilhada,
+  isDesktop,
+  onDuplicar,
+  onExportar,
+  onExcluir,
+}: {
+  ficha: Ficha;
+  compartilhada: boolean;
+  isDesktop: boolean;
+  onDuplicar: () => void;
+  onExportar: () => void;
+  onExcluir: () => void;
+}) {
+  const t = useTheme();
+  const razao = ficha.pv.total > 0 ? ficha.pv.atual / ficha.pv.total : 0;
+  const corPv = razao <= 0.25 ? t.danger : razao <= 0.5 ? '#F59E0B' : t.success;
+
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/ficha/[id]', params: { id: ficha.id } })}
+      onLongPress={() => {
+        if (!compartilhada) onExcluir();
+      }}
+      style={isDesktop ? styles.gridCardWrap : styles.fullCardWrap}>
+      <Card accent={!compartilhada} style={styles.card}>
+        <View style={styles.cardTopRow}>
+          <View style={[styles.initialsBadge, { backgroundColor: t.backgroundSelected, borderColor: t.primary }]}>
+            {ficha.lore?.avatar ? (
+              <Image source={{ uri: ficha.lore.avatar }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            ) : (
+              <Text style={{ color: t.primary, fontWeight: '900', fontSize: 15 }}>
+                {(ficha.titulo || 'SN').slice(0, 2).toUpperCase()}
+              </Text>
+            )}
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <Txt bold numberOfLines={1} style={{ fontSize: 17 }}>
+                {ficha.titulo || 'Sem nome'}
+              </Txt>
+              <View style={[styles.lvlPill, { backgroundColor: t.backgroundSelected, borderColor: t.primary }]}>
+                <Text style={{ color: t.primary, fontSize: 11, fontWeight: '800' }}>Nv {ficha.nivel}</Text>
+              </View>
+            </View>
+            <Label style={{ marginBottom: 0 }}>
+              {[ficha.raca, ficha.classe, ficha.subclasse].filter(Boolean).join(' · ') || 'Sem classe definida'}
+              {compartilhada ? ` · de ${ficha.ownerEmail}` : ''}
+            </Label>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={t.textSecondary} />
+        </View>
+
+        <View style={styles.cardStatsRow}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Label style={{ marginBottom: 0, fontSize: 11 }}>PV</Label>
+              <Text style={{ color: corPv, fontWeight: '800', fontSize: 12 }}>
+                {ficha.pv.atual}/{ficha.pv.total}
+              </Text>
+            </View>
+            <View style={[styles.hpMiniTrack, { backgroundColor: t.backgroundSelected }]}>
+              <View
+                style={{
+                  width: `${Math.min(100, razao * 100)}%`,
+                  height: '100%',
+                  backgroundColor: corPv,
+                }}
+              />
+            </View>
+          </View>
+
+          <View style={[styles.statPill, { borderColor: t.border, backgroundColor: t.background }]}>
+            <Label style={{ marginBottom: 0, fontSize: 10 }}>CA</Label>
+            <Txt bold style={{ fontSize: 14 }}>{ficha.ca}</Txt>
+          </View>
+          <View style={[styles.statPill, { borderColor: t.border, backgroundColor: t.background }]}>
+            <Label style={{ marginBottom: 0, fontSize: 10 }}>Inic.</Label>
+            <Txt bold style={{ fontSize: 14 }}>{fmt(iniciativa(ficha))}</Txt>
+          </View>
+        </View>
+
+        <View style={[styles.cardFooter, { borderTopColor: t.border }]}>
+          <Txt style={{ fontSize: 12, color: t.textSecondary }}>
+            {compartilhada ? 'Somente leitura' : 'Toque para abrir ficha'}
+          </Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <IconButton name="copy-outline" size={18} color={t.textSecondary} onPress={onDuplicar} />
+            <IconButton name="code-slash-outline" size={18} color={t.textSecondary} onPress={onExportar} />
+            {!compartilhada ? (
+              <IconButton name="trash-outline" size={18} color={t.danger} onPress={onExcluir} />
+            ) : null}
+          </View>
+        </View>
+      </Card>
+    </Pressable>
+  );
+}
 
 function EscudoMestreCard({ ficha }: { ficha: Ficha }) {
   const t = useTheme();
@@ -190,19 +288,11 @@ export default function FichasScreen() {
     }
   };
 
-  const data: Item[] = [
-    { header: 'Minhas fichas' },
-    ...minhas.map((ficha) => ({ ficha, compartilhada: false })),
-    ...(compartilhadas.length ? [{ header: 'Compartilhadas comigo (leitura)' }] : []),
-    ...compartilhadas.map((ficha) => ({ ficha, compartilhada: true })),
-  ];
-
   const todasFichasGrupo = [...compartilhadas, ...minhas];
 
   return (
     <SafeAreaView edges={['left', 'right']} style={[styles.safe, { backgroundColor: t.background }]}>
       <View style={[styles.container, { maxWidth: isDesktop ? MaxDesktopWidth : MaxContentWidth }]}>
-        {/* Editorial Hero Header (Estilo Demiplane) */}
         <View
           style={[
             styles.heroBar,
@@ -214,9 +304,9 @@ export default function FichasScreen() {
           ]}>
           <View style={isDesktop ? styles.heroRowDesktop : styles.heroColMobile}>
             <View style={{ flex: 1 }}>
-              <Label style={{ color: t.primary, marginBottom: 2 }}>GRIMORIO DE PERSONAGENS</Label>
+              <Label style={{ color: t.primary, marginBottom: 2 }}>PERSONAGENS</Label>
               <Txt bold style={{ fontSize: isDesktop ? 22 : 18 }}>
-                Minhas Fichas e Campanhas
+                Minhas Fichas
               </Txt>
             </View>
             <TutorialTarget id="fichas-nova" style={styles.heroActions}>
@@ -372,15 +462,12 @@ export default function FichasScreen() {
               ) : null}
             </Card>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
               <Ionicons name="shield-half" size={15} color={t.primary} />
               <Text style={{ color: t.primary, fontSize: 11, fontWeight: '800', letterSpacing: 0.8 }}>
-                ESCUDO DO MESTRE - VISÃO DE GRUPO EM TEMPO REAL
+                ESCUDO DO MESTRE
               </Text>
             </View>
-            <Label style={{ marginBottom: 10 }}>
-              Acompanhe PV, CA, Percepção/Intuição Passiva, CD de Magia, Concentração e Condições de todos os personagens:
-            </Label>
             {todasFichasGrupo.length === 0 ? <Label>Nenhuma ficha disponível.</Label> : null}
             <View style={styles.dmGrid}>
               {todasFichasGrupo.map((f) => (
@@ -389,83 +476,89 @@ export default function FichasScreen() {
             </View>
           </ScrollView>
         ) : (
-          <FlatList
-            key={isDesktop ? 'grid-2' : 'list-1'}
-            data={data}
-            numColumns={isDesktop ? 1 : 1}
-            keyExtractor={(i, idx) => ('header' in i ? `h${idx}` : i.ficha.id)}
-            contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 16 }}
-            ListEmptyComponent={<Label>Nenhuma ficha ainda.</Label>}
-            renderItem={({ item }) =>
-              'header' in item ? (
-                <SectionTitle>{item.header}</SectionTitle>
-              ) : (
-                <Pressable
-                  onPress={() => router.push({ pathname: '/ficha/[id]', params: { id: item.ficha.id } })}
-                  onLongPress={() => {
-                    if (!item.compartilhada) pedirExclusao(item.ficha.id);
-                  }}>
-                  <Card accent={!item.compartilhada} style={styles.card}>
-                    <View style={[styles.initialsBadge, { backgroundColor: t.backgroundSelected, borderColor: t.primary }]}>
-                      <Text style={{ color: t.primary, fontWeight: '900', fontSize: 15 }}>
-                        {(item.ficha.titulo || 'SN').slice(0, 2).toUpperCase()}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <Txt bold style={{ fontSize: 17 }}>{item.ficha.titulo || 'Sem nome'}</Txt>
-                        <View style={[styles.lvlPill, { backgroundColor: t.backgroundSelected, borderColor: t.primary }]}>
-                          <Text style={{ color: t.primary, fontSize: 11, fontWeight: '800' }}>
-                            Nv {item.ficha.nivel}
-                          </Text>
-                        </View>
-                      </View>
-                      <Label style={{ marginBottom: 0 }}>
-                        {[item.ficha.raca, item.ficha.classe].filter(Boolean).join(' · ')}
-                        {item.compartilhada ? ` · de ${item.ficha.ownerEmail}` : ''}
-                      </Label>
-                      <View style={[styles.hpMiniTrack, { backgroundColor: t.backgroundSelected }]}>
-                        <View
-                          style={{
-                            width: `${Math.min(100, item.ficha.pv.total > 0 ? (item.ficha.pv.atual / item.ficha.pv.total) * 100 : 0)}%`,
-                            height: '100%',
-                            backgroundColor: t.success,
-                          }}
-                        />
-                      </View>
-                    </View>
-                    <View style={{ alignItems: 'flex-end', gap: 2 }}>
-                      <Txt bold style={{ color: t.success, fontSize: 14 }}>
-                        {item.ficha.pv.atual}/{item.ficha.pv.total} PV
-                      </Txt>
-                      <Label style={{ marginBottom: 0 }}>CA {item.ficha.ca}</Label>
-                    </View>
-                    <IconButton
-                      name="copy-outline"
-                      size={19}
-                      color={t.textSecondary}
-                      onPress={() => void duplicar(item.ficha, user.uid, user.email ?? '')}
+          <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 24, gap: 12 }}>
+            <View style={styles.summaryRow}>
+              <View style={[styles.summaryChip, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+                <Label style={{ marginBottom: 0 }}>Minhas: {minhas.length}</Label>
+              </View>
+              <View style={[styles.summaryChip, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+                <Label style={{ marginBottom: 0 }}>Compartilhadas: {compartilhadas.length}</Label>
+              </View>
+              <View style={[styles.summaryChip, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+                <Label style={{ marginBottom: 0, color: codigoMesa ? t.primary : t.textSecondary }}>
+                  {codigoMesa ? `Mesa: ${codigoMesa}` : 'Mesa: Offline'}
+                </Label>
+              </View>
+            </View>
+
+            {minhas.length === 0 && compartilhadas.length === 0 ? (
+              <Card accent style={styles.emptyCard}>
+                <View style={[styles.emptyIcon, { backgroundColor: t.backgroundSelected, borderColor: t.primary }]}>
+                  <MaterialCommunityIcons name="dice-d20" size={34} color={t.primary} />
+                </View>
+                <Txt bold style={{ fontSize: 19, textAlign: 'center' }}>
+                  Nenhum personagem criado
+                </Txt>
+                <Txt style={{ color: t.textSecondary, textAlign: 'center', maxWidth: 380 }}>
+                  Crie sua primeira ficha do zero com dados do 5etools ou importe um backup JSON.
+                </Txt>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <Button
+                    title="Criar Primeira Ficha"
+                    icon="add-circle-outline"
+                    onPress={() => router.push('/nova-ficha')}
+                  />
+                  <Button
+                    title="Importar JSON"
+                    icon="code-slash-outline"
+                    variant="ghost"
+                    onPress={() => {
+                      setJsonText('');
+                      setModalMode('import');
+                    }}
+                  />
+                </View>
+              </Card>
+            ) : null}
+
+            {minhas.length > 0 ? (
+              <View>
+                <SectionTitle>Minhas Fichas</SectionTitle>
+                <View style={styles.cardsGrid}>
+                  {minhas.map((f) => (
+                    <FichaCard
+                      key={f.id}
+                      ficha={f}
+                      compartilhada={false}
+                      isDesktop={isDesktop}
+                      onDuplicar={() => void duplicar(f, user.uid, user.email ?? '')}
+                      onExportar={() => abrirExport(f)}
+                      onExcluir={() => pedirExclusao(f.id)}
                     />
-                    <IconButton
-                      name="code-slash-outline"
-                      size={20}
-                      color={t.textSecondary}
-                      onPress={() => abrirExport(item.ficha)}
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {compartilhadas.length > 0 ? (
+              <View>
+                <SectionTitle>Compartilhadas Comigo</SectionTitle>
+                <View style={styles.cardsGrid}>
+                  {compartilhadas.map((f) => (
+                    <FichaCard
+                      key={f.id}
+                      ficha={f}
+                      compartilhada
+                      isDesktop={isDesktop}
+                      onDuplicar={() => void duplicar(f, user.uid, user.email ?? '')}
+                      onExportar={() => abrirExport(f)}
+                      onExcluir={() => {}}
                     />
-                    {!item.compartilhada ? (
-                      <IconButton
-                        name="trash-outline"
-                        size={20}
-                        color={t.danger}
-                        onPress={() => pedirExclusao(item.ficha.id)}
-                      />
-                    ) : null}
-                    <Ionicons name="chevron-forward" size={18} color={t.textSecondary} />
-                  </Card>
-                </Pressable>
-              )
-            }
-          />
+                  ))}
+                </View>
+              </View>
+            ) : null}
+          </ScrollView>
         )}
       </View>
 
@@ -537,6 +630,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   lvlPill: {
     borderWidth: 1,
@@ -544,7 +638,40 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 1,
   },
-  hpMiniTrack: { height: 5, borderRadius: 3, overflow: 'hidden', maxWidth: 200, marginTop: 2 },
+  hpMiniTrack: { height: 6, borderRadius: 3, overflow: 'hidden', width: '100%' },
+  summaryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  summaryChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
+  emptyCard: { alignItems: 'center', paddingVertical: 30, gap: 10 },
+  emptyIcon: {
+    width: 68,
+    height: 68,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  cardsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  gridCardWrap: { width: '48.8%', minWidth: 290, flexGrow: 1 },
+  fullCardWrap: { width: '100%' },
+  card: { gap: 10 },
+  cardTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardStatsRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  statPill: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    alignItems: 'center',
+    minWidth: 48,
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    paddingTop: 8,
+  },
   dmToggle: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -562,7 +689,6 @@ const styles = StyleSheet.create({
   dmStatBox: { flex: 1, minWidth: 44, borderWidth: 1, borderRadius: 8, paddingVertical: 4, alignItems: 'center' },
   mesaInput: { flex: 1, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14 },
   iniRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 18 },
   modalCard: { width: '100%', maxWidth: 520, alignSelf: 'center', borderRadius: 16, borderWidth: 1, padding: 16, gap: 10 },
   jsonBox: { borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 12, height: 220, textAlignVertical: 'top' },

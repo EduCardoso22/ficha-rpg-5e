@@ -300,6 +300,8 @@ export default function PerfilScreen() {
           maxWidth: isDesktop ? MaxDesktopWidth : MaxContentWidth,
           alignSelf: 'center',
         }}>
+        <View style={isDesktop ? styles.desktopCols : styles.mobileCol}>
+          <View style={isDesktop ? styles.colHalf : styles.colFull}>
         {/* CARD DO PERFIL DO AVENTUREIRO */}
         <Card accent>
           <View style={styles.profileTop}>
@@ -633,7 +635,9 @@ export default function PerfilScreen() {
             </View>
           )}
         </Card>
+          </View>
 
+          <View style={isDesktop ? styles.colHalf : styles.colFull}>
         {/* CARD DE APARÊNCIA (TEMA + PALETA DE CORES PERSONALIZÁVEL) */}
         <TutorialTarget id="perfil-aparencia">
           <Card>
@@ -718,7 +722,7 @@ export default function PerfilScreen() {
         <Card style={{ borderColor: t.danger }}>
           <SectionTitle>Conta</SectionTitle>
           <Txt style={{ color: t.textSecondary, fontSize: 13, marginBottom: 10 }}>
-            Ao excluir sua conta, todas as suas fichas, amizades e dados de perfil serão apagados permanentemente do banco de dados.
+            Remove permanentemente suas fichas, amizades e perfil.
           </Txt>
           <Button
             title="Excluir Minha Conta"
@@ -733,6 +737,8 @@ export default function PerfilScreen() {
             }}
           />
         </Card>
+          </View>
+        </View>
       </ScrollView>
 
       <Modal
@@ -934,6 +940,10 @@ const styles = StyleSheet.create({
   },
   swatch: { width: 16, height: 16, borderRadius: 8 },
   instaBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, paddingVertical: 4 },
+  desktopCols: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
+  mobileCol: { width: '100%' },
+  colHalf: { flex: 1, minWidth: 0 },
+  colFull: { width: '100%' },
   deleteOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.68)',
