@@ -160,9 +160,25 @@ export default function LoginScreen() {
                 resizeMode="contain"
               />
               <Text style={[styles.title, { color: t.text }]}>Fichas D&D</Text>
-              <Txt style={{ textAlign: 'center', marginBottom: 14, color: t.textSecondary }}>
+              <Txt style={{ textAlign: 'center', marginBottom: isDesktop ? 14 : 8, color: t.textSecondary }}>
                 {cadastro ? 'Crie sua conta para salvar na nuvem' : 'Acesse sua conta ou entre como convidado'}
               </Txt>
+              {!isDesktop ? (
+                <View style={styles.mobileHighlights}>
+                  <View style={[styles.mobileChip, { borderColor: t.border, backgroundColor: t.background }]}>
+                    <Ionicons name="document-text-outline" size={13} color={t.primary} />
+                    <Text style={{ color: t.textSecondary, fontSize: 11, fontWeight: '700' }}>5etools + Homebrew</Text>
+                  </View>
+                  <View style={[styles.mobileChip, { borderColor: t.border, backgroundColor: t.background }]}>
+                    <MaterialCommunityIcons name="dice-d20" size={13} color={t.primary} />
+                    <Text style={{ color: t.textSecondary, fontSize: 11, fontWeight: '700' }}>Dados e Condições</Text>
+                  </View>
+                  <View style={[styles.mobileChip, { borderColor: t.border, backgroundColor: t.background }]}>
+                    <Ionicons name="people-outline" size={13} color={t.primary} />
+                    <Text style={{ color: t.textSecondary, fontSize: 11, fontWeight: '700' }}>Mesa ao Vivo</Text>
+                  </View>
+                </View>
+              ) : null}
               <TextInput
                 style={input}
                 value={email}
@@ -297,6 +313,22 @@ const styles = StyleSheet.create({
   },
   logo: { width: 80, height: 80, alignSelf: 'center', marginBottom: 2 },
   title: { fontSize: 30, fontWeight: '900', textAlign: 'center' },
+  mobileHighlights: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  mobileChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
   errorBox: {
     flexDirection: 'row',

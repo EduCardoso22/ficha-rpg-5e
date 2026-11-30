@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Updates from 'expo-updates';
 import { useEffect, useState } from 'react';
-import { Alert, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ficha-ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -45,7 +45,7 @@ export function OtaUpdateBanner() {
   useEffect(() => {
     if (Platform.OS === 'web' || __DEV__) return;
     let ativo = true;
-    (async () => {
+    const checar = async () => {
       try {
         const update = await Updates.checkForUpdateAsync();
         if (update.isAvailable) {
@@ -53,11 +53,18 @@ export function OtaUpdateBanner() {
           if (ativo) setPronta(true);
         }
       } catch {
-        // Falha silenciosa se o usuário estiver sem internet ao abrir o app
+        // Falha silenciosa se o usuário estiver sem internet
       }
-    })();
+    };
+
+    void checar();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void checar();
+    });
+
     return () => {
       ativo = false;
+      sub.remove();
     };
   }, []);
 

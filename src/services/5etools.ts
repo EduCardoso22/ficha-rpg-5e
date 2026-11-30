@@ -366,13 +366,39 @@ interface RawClassFile {
   subclassFeature?: SubclassFeature5e[];
 }
 
+const MAPA_CLASSE_PT_EN: Record<string, string> = {
+  artifice: 'artificer',
+  artífice: 'artificer',
+  barbaro: 'barbarian',
+  bárbaro: 'barbarian',
+  bardo: 'bard',
+  bruxo: 'warlock',
+  clerigo: 'cleric',
+  clérigo: 'cleric',
+  druida: 'druid',
+  feiticeiro: 'sorcerer',
+  guerreiro: 'fighter',
+  ladino: 'rogue',
+  mago: 'wizard',
+  monge: 'monk',
+  paladino: 'paladin',
+  patrulheiro: 'ranger',
+  'cacador de sangue': 'blood hunter',
+  'caçador de sangue': 'blood hunter',
+};
+
+export function normalizarNomeClasse5e(raw: string): string {
+  const k = raw.trim().toLowerCase();
+  return MAPA_CLASSE_PT_EN[k] ?? k;
+}
+
 async function carregarArquivosClasse(className: string): Promise<RawClassFile[]> {
   const [idx, pacotesHb] = await Promise.all([
     getJSON<Record<string, string>>('class/index.json'),
     carregarPacotesTerceiros(),
   ]);
 
-  const nomeNorm = className.trim().toLowerCase();
+  const nomeNorm = normalizarNomeClasse5e(className);
   const chaveOficial = CLASSES_OFICIAIS.find((c) => c === nomeNorm);
   const files = chaveOficial && idx[chaveOficial]
     ? [idx[chaveOficial]]
@@ -399,7 +425,7 @@ export const listarSubclasses = async (
 ): Promise<Subclass5e[]> => {
   if (!className.trim()) return [];
   const dados = await carregarArquivosClasse(className);
-  const nomeNorm = className.trim().toLowerCase();
+  const nomeNorm = normalizarNomeClasse5e(className);
   const fonteNorm = classSource?.trim().toLowerCase();
 
   const todas = dados.flatMap((d) => d.subclass ?? []).filter((s) => {
@@ -434,7 +460,7 @@ export const listarHabilidadesClasseESubclasse = async (params: {
 }): Promise<{ nome: string; origem: string; descricao: string }[]> => {
   if (!params.className.trim()) return [];
   const dados = await carregarArquivosClasse(params.className);
-  const nomeNorm = params.className.trim().toLowerCase();
+  const nomeNorm = normalizarNomeClasse5e(params.className);
   const fonteClasseNorm = params.classSource?.trim().toLowerCase();
   const subNorm = (params.subclassShortName || params.subclassName || '').trim().toLowerCase();
   const subFullNorm = (params.subclassName || '').trim().toLowerCase();

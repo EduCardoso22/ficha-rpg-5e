@@ -193,13 +193,17 @@ function LevelUpContent({ onClose }: { onClose: () => void }) {
 
           <Card>
             <SectionTitle>2. Subclasse e Multiclasse (Opcional)</SectionTitle>
-            {ficha.classe && !subclasseHomebrew ? (
+            {!subclasseHomebrew ? (
               <>
                 <Selector<Subclass5e>
                   label="Subclasse / Arquétipo (5etools)"
-                  placeholder={subclasse || 'Selecionar subclasse...'}
-                  items={subclasses}
-                  loading={!subclasses}
+                  placeholder={
+                    ficha.classe
+                      ? subclasse || 'Selecionar subclasse...'
+                      : 'Defina a Classe na ficha primeiro'
+                  }
+                  items={ficha.classe ? subclasses : []}
+                  loading={!!ficha.classe && !subclasses}
                   value={subclasseSel}
                   onChange={(s) => {
                     setSubclasseSel(s);
@@ -230,15 +234,13 @@ function LevelUpContent({ onClose }: { onClose: () => void }) {
                   placeholderTextColor={t.textSecondary}
                   style={[inputStyle, { marginBottom: 6 }]}
                 />
-                {ficha.classe ? (
-                  <Pressable
-                    onPress={() => setSubclasseHomebrew(false)}
-                    style={{ alignSelf: 'flex-start', marginBottom: 10 }}>
-                    <Txt style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>
-                      Voltar para seletor oficial (5etools)
-                    </Txt>
-                  </Pressable>
-                ) : null}
+                <Pressable
+                  onPress={() => setSubclasseHomebrew(false)}
+                  style={{ alignSelf: 'flex-start', marginBottom: 10 }}>
+                  <Txt style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>
+                    Voltar para seletor oficial (5etools)
+                  </Txt>
+                </Pressable>
               </>
             )}
             <Label>Multiclasse (se possuir níveis em outra classe)</Label>

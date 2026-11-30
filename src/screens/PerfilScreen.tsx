@@ -21,6 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, IconButton, Label, SectionTitle, Txt } from '@/components/ficha-ui';
+import { verificarAtualizacaoManual } from '@/components/OtaUpdateBanner';
 import { TutorialTarget } from '@/components/TutorialTarget';
 import {
   AccentPaletteKey,
@@ -694,12 +695,21 @@ export default function PerfilScreen() {
             <Txt style={{ color: t.textSecondary, fontSize: 14, marginBottom: 12 }}>
               Desenvolvido por Eduardo Cardoso Oliveira.
             </Txt>
-            <Button
-              title="Refazer Tutorial do App"
-              icon="compass-outline"
-              variant="ghost"
-              onPress={abrirTutorial}
-            />
+            <View style={{ gap: 8 }}>
+              {Platform.OS !== 'web' ? (
+                <Button
+                  title="Verificar Atualizações do App"
+                  icon="cloud-download-outline"
+                  onPress={() => void verificarAtualizacaoManual()}
+                />
+              ) : null}
+              <Button
+                title="Refazer Tutorial do App"
+                icon="compass-outline"
+                variant="ghost"
+                onPress={abrirTutorial}
+              />
+            </View>
             <Pressable
               onPress={() => Linking.openURL('https://github.com/EduCardoso22/ficha-rpg-5e')}
               style={styles.instaBtn}>

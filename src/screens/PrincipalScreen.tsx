@@ -35,11 +35,17 @@ import {
 import { DesktopBreakpoint, MaxContentWidth, MaxDesktopWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
+  Background5e,
   Class5e,
+  Race5e,
   Subclass5e,
+  deslocamentoEmMetros,
+  listarAntecedentes,
   listarClasses,
   listarHabilidadesClasseESubclasse,
+  listarRacas,
   listarSubclasses,
+  normalizarNomeClasse5e,
 } from '@/services/5etools';
 import { alterarPv, descansoCurto, descansoLongo } from '@/store/acoesFicha';
 import { useDiceStore } from '@/store/useDiceStore';
@@ -77,16 +83,18 @@ function Identidade() {
   const caracteristicas = useField<Caracteristica[]>('caracteristicas');
   const [levelUpOpen, setLevelUpOpen] = useState(false);
   const [editandoId, setEditandoId] = useState(false);
+  const [racasLista, setRacasLista] = useState<Race5e[] | null>(null);
   const [classesLista, setClassesLista] = useState<Class5e[] | null>(null);
   const [subclassesLista, setSubclassesLista] = useState<Subclass5e[] | null>(null);
+  const [antecedentesLista, setAntecedentesLista] = useState<Background5e[] | null>(null);
   const [modoTextoClasse, setModoTextoClasse] = useState(false);
 
   useEffect(() => {
-    if (!editandoId || classesLista) return;
-    listarClasses()
-      .then(setClassesLista)
-      .catch(() => setClassesLista([]));
-  }, [editandoId, classesLista]);
+    if (!editandoId) return;
+    if (!classesLista) listarClasses().then(setClassesLista).catch(() => setClassesLista([]));
+    if (!racasLista) listarRacas().then(setRacasLista).catch(() => setRacasLista([]));
+    if (!antecedentesLista) listarAntecedentes().then(setAntecedentesLista).catch(() => setAntecedentesLista([]));
+  }, [editandoId, classesLista, racasLista, antecedentesLista]);
 
   useEffect(() => {
     if (!editandoId || !classe) return;
@@ -107,7 +115,7 @@ function Identidade() {
     if (!c) return;
     setField('classe', c.name);
     if (c.hd?.faces) setField('dadosVida.faces', c.hd.faces);
-    if (c.name.toLowerCase() !== (classe ?? '').toLowerCase()) {
+    if (c.name.toLowerCase() !== normalizarNomeClasse5e(classe ?? '')) {
       setField('subclasse', '');
       setSubclassesLista(null);
     }
@@ -134,7 +142,11 @@ function Identidade() {
     }
   };
 
-  const classeSel = classesLista?.find((c) => c.name.toLowerCase() === (classe ?? '').toLowerCase()) ?? null;
+  const classeNorm = normalizarNomeClasse5e(classe ?? '');
+  const classeSel = classesLista?.find((c) => c.name.toLowerCase() === classeNorm) ?? null;
+  const racaSel = racasLista?.find((r) => r.name.toLowerCase() === (raca ?? '').toLowerCase()) ?? null;
+  const bgSel =
+    antecedentesLista?.find((b) => b.name.toLowerCase() === (antecedente ?? '').toLowerCase()) ?? null;
   const subclasseSel =
     subclassesLista?.find((s) => s.name.toLowerCase() === (subclasse ?? '').toLowerCase()) ?? null;
 
@@ -171,6 +183,21 @@ function Identidade() {
           <FieldText path="titulo" label="Nome do Personagem" />
           {!modoTextoClasse ? (
             <>
+              <Selector<Race5e>
+                label="Raça (5etools)"
+                placeholder={raca || 'Selecionar Raça'}
+                items={racasLista}
+                loading={!racasLista}
+                value={racaSel}
+                onChange={(r) => {
+                  if (!r) return;
+                  setField('raca', r.name);
+                  setField('deslocamento', deslocamentoEmMetros(r));
+                }}
+                getKey={(r) => `${r.name}|${r.source}`}
+                getLabel={(r) => r.name}
+                getSub={(r) => `${r.source} · ${deslocamentoEmMetros(r)}m`}
+              />
               <Selector<Class5e>
                 label="Classe (5etools)"
                 placeholder={classe || 'Selecionar Classe'}
@@ -182,42 +209,57 @@ function Identidade() {
                 getLabel={(c) => c.name}
                 getSub={(c) => `${c.source} · d${c.hd?.faces ?? '?'}`}
               />
-              {classe ? (
-                <Selector<Subclass5e>
-                  label="Subclasse (5etools)"
-                  placeholder={subclasse || 'Selecionar Subclasse'}
-                  items={subclassesLista}
-                  loading={!subclassesLista}
-                  value={subclasseSel}
-                  onChange={selecionarSubclasse}
-                  getKey={(s) => `${s.name}|${s.source}|${s.classSource}`}
-                  getLabel={(s) => s.name}
-                  getSub={(s) => `${s.source} · ${s.className}`}
-                />
-              ) : null}
+              <Selector<Subclass5e>
+                label="Subclasse (5etools)"
+                placeholder={
+                  classe
+                    ? subclasse || 'Selecionar Subclasse'
+                    : 'Escolha uma Classe acima primeiro'
+                }
+                items={classe ? subclassesLista : []}
+                loading={!!classe && !subclassesLista}
+                value={subclasseSel}
+                onChange={selecionarSubclasse}
+                getKey={(s) => `${s.name}|${s.source}|${s.classSource}`}
+                getLabel={(s) => s.name}
+                getSub={(s) => `${s.source} · ${s.className}`}
+              />
+              <Selector<Background5e>
+                label="Antecedente (5etools)"
+                placeholder={antecedente || 'Selecionar Antecedente'}
+                items={antecedentesLista}
+                loading={!antecedentesLista}
+                value={bgSel}
+                onChange={(b) => {
+                  if (b) setField('antecedente', b.name);
+                }}
+                getKey={(b) => `${b.name}|${b.source}`}
+                getLabel={(b) => b.name}
+                getSub={(b) => b.source}
+              />
               <Pressable onPress={() => setModoTextoClasse(true)} style={{ alignSelf: 'flex-start', paddingVertical: 2 }}>
                 <Txt style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>
-                  Ou digitar Classe / Subclasse Homebrew manualmente
+                  Usar modo Homebrew (digitar manualmente)
                 </Txt>
               </Pressable>
             </>
           ) : (
             <>
               <View style={styles.row}>
+                <FieldText path="raca" label="Raça" style={{ flex: 1 }} />
                 <FieldText path="classe" label="Classe" style={{ flex: 1 }} />
+              </View>
+              <View style={styles.row}>
                 <FieldText path="subclasse" label="Subclasse" placeholder="Opcional" style={{ flex: 1 }} />
+                <FieldText path="antecedente" label="Antecedente" placeholder="Opcional" style={{ flex: 1 }} />
               </View>
               <Pressable onPress={() => setModoTextoClasse(false)} style={{ alignSelf: 'flex-start', paddingVertical: 2 }}>
                 <Txt style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>
-                  Voltar para seletor oficial (5etools)
+                  Voltar para seletores oficiais (5etools)
                 </Txt>
               </Pressable>
             </>
           )}
-          <View style={styles.row}>
-            <FieldText path="raca" label="Raça" style={{ flex: 1 }} />
-            <FieldText path="antecedente" label="Antecedente" placeholder="Opcional" style={{ flex: 1 }} />
-          </View>
           <FieldText path="multiclasse" label="Multiclasse (opcional)" placeholder="Ex.: Guerreiro 2" />
         </View>
       ) : null}
