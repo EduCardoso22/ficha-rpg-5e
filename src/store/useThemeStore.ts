@@ -16,11 +16,11 @@ interface ThemeState {
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set) => ({
-      preference: 'system',
-      palette: 'carmesim',
+      preference: 'dark',
+      palette: 'arcano',
       setPreference: (preference) => set({ preference }),
       setPalette: (palette) => set({ palette }),
     }),
-    { name: 'theme-pref', storage: createJSONStorage(() => AsyncStorage) },
+    { name: 'theme-pref-v2', storage: createJSONStorage(() => AsyncStorage) },
   ),
 );

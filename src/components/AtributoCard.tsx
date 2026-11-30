@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { StepperModal } from '@/components/StepperModal';
 import { useReadOnly } from '@/components/ficha-ui';
+import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useDiceStore } from '@/store/useDiceStore';
 import { setField } from '@/store/useFichaStore';
@@ -33,7 +34,10 @@ export const AtributoCard = memo(function AtributoCard({ atributo, valor, horizo
         style={[
           styles.card,
           horizontal && styles.cardHorizontal,
-          { backgroundColor: t.backgroundElement, borderColor: t.border },
+          {
+            backgroundColor: t.backgroundElement,
+            borderColor: mod >= 3 ? t.primary : t.border,
+          },
         ]}>
         <Pressable
           onPress={() => rolarD20(`Teste de ${ATRIBUTO_NOMES[atributo]}`, mod)}
@@ -42,10 +46,12 @@ export const AtributoCard = memo(function AtributoCard({ atributo, valor, horizo
             styles.rollArea,
             pressed && { backgroundColor: t.backgroundSelected },
           ]}>
-          <Text style={[styles.nome, { color: t.textSecondary }]} numberOfLines={1}>
+          <Text style={[styles.nome, { color: mod >= 3 ? t.primary : t.textSecondary }]} numberOfLines={1}>
             {ATRIBUTO_NOMES[atributo]}
           </Text>
-          <Text style={[styles.mod, { color: mod < 0 ? t.danger : t.primary }]}>{fmt(mod)}</Text>
+          <Text style={[styles.mod, { fontFamily: Fonts.serif, color: mod < 0 ? t.danger : mod >= 3 ? t.primary : t.text }]}>
+            {fmt(mod)}
+          </Text>
         </Pressable>
 
         <Pressable
@@ -56,10 +62,10 @@ export const AtributoCard = memo(function AtributoCard({ atributo, valor, horizo
             styles.base,
             {
               borderColor: pressed ? t.primary : t.border,
-              backgroundColor: pressed ? t.backgroundSelected : t.background,
+              backgroundColor: pressed ? t.backgroundSelected : t.backgroundSelected,
             },
           ]}>
-          <Text style={[styles.baseTxt, { color: t.text }]}>{valor}</Text>
+          <Text style={[styles.baseTxt, { fontFamily: Fonts.mono, color: t.text }]}>{valor}</Text>
           {!ro ? <Ionicons name="pencil" size={10} color={t.textSecondary} /> : null}
         </Pressable>
       </View>

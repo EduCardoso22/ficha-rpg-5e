@@ -161,7 +161,7 @@ function Identidade() {
           )}
         </View>
         <View style={{ flex: 1 }}>
-          <Txt bold style={{ fontSize: 20 }}>{titulo || 'Sem nome'}</Txt>
+          <Txt serif bold style={{ fontSize: 22 }}>{titulo || 'Sem nome'}</Txt>
           <Label style={{ marginBottom: 0 }}>
             {[raca, classe, subclasse ? `(${subclasse})` : '', multiclasse, antecedente]
               .filter(Boolean)
@@ -805,15 +805,27 @@ function RecursosCard() {
 
 // ---------- Moedas (Dinheiro) ----------
 function MoedasCard() {
+  const t = useTheme();
   const ro = useReadOnly();
   const moedas = useField<Moedas>('moedas') ?? { pc: 0, pp: 0, pe: 0, po: 0, pl: 0 };
   return (
-    <Card accent>
+    <Card>
       <SectionTitle>Moedas (Dinheiro)</SectionTitle>
-      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+      <View style={[styles.row, { gap: 6 }]}>
         {MOEDA_KEYS.map((k) => (
-          <View key={k} style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={{ color: MOEDA_LABELS[k].cor, fontWeight: '800', fontSize: 13, marginBottom: 4 }}>
+          <View
+            key={k}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              alignItems: 'center',
+              backgroundColor: t.backgroundSelected,
+              borderRadius: 12,
+              paddingVertical: 8,
+              paddingHorizontal: 4,
+              gap: 4,
+            }}>
+            <Text style={{ color: MOEDA_LABELS[k].cor, fontWeight: '800', fontSize: 12, letterSpacing: 0.5 }}>
               {MOEDA_LABELS[k].sigla}
             </Text>
             <NumInput
@@ -822,7 +834,7 @@ function MoedasCard() {
               max={999999}
               editable={!ro}
               onChange={(n) => setField(`moedas.${k}`, n)}
-              style={{ minWidth: 52, fontSize: 16 }}
+              style={{ width: '100%', minWidth: 0, fontSize: 15, paddingHorizontal: 2 }}
             />
           </View>
         ))}
@@ -1314,25 +1326,28 @@ export default function PrincipalScreen() {
           contentContainerStyle={{ flexGrow: 1, padding: 12, paddingBottom: insets.bottom + 24 }}>
           {isDesktop ? (
             <View style={{ gap: 14 }}>
-              {/* Faixa horizontal dos 6 atributos (Estilo Demiplane Editorial) */}
-              <Atributos horizontal />
+              <Identidade />
 
-              {/* Grade assimetrica de 2 colunas (42% / 58%) */}
+              {/* Grimorio do Heroi em 3 Colunas Atmosfericas (Prototipo 6) */}
               <View style={styles.desktopGrid}>
-                <View style={styles.desktopLeftCol}>
-                  <Identidade />
+                <View style={styles.desktopColLeft}>
+                  <Atributos />
                   <Salvaguardas />
-                  <Pericias />
                   <Vida />
                   <Morte />
                 </View>
-                <View style={styles.desktopRightCol}>
+
+                <View style={styles.desktopColCenter}>
                   <Ataques />
                   <RecursosCard />
-                  <MoedasCard />
-                  <EquipamentosCard />
                   <CaracteristicasCard />
                   <CompanheirosCard />
+                </View>
+
+                <View style={styles.desktopColRight}>
+                  <Pericias />
+                  <EquipamentosCard />
+                  <MoedasCard />
                   <Card>
                     <FieldText path="idiomasProf" label="Idiomas e Outras Proficiências" multiline />
                   </Card>
@@ -1365,16 +1380,17 @@ export default function PrincipalScreen() {
 }
 
 const styles = StyleSheet.create({
-  desktopGrid: { flexDirection: 'row', alignItems: 'flex-start', gap: 18 },
-  desktopLeftCol: { flex: 0.85, minWidth: 0 },
-  desktopRightCol: { flex: 1.15, minWidth: 0 },
+  desktopGrid: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  desktopColLeft: { flex: 0.82, minWidth: 0 },
+  desktopColCenter: { flex: 1.25, minWidth: 0 },
+  desktopColRight: { flex: 0.98, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   idTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   miniAvatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    borderWidth: 2,
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    borderWidth: 1.5,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',

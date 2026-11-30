@@ -38,7 +38,7 @@ export async function imprimirOuExportarFicha(f: Ficha) {
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Ficha D&D 5e - ${f.titulo}</title>
+  <title>Fichas D&D - ${f.titulo}</title>
   <style>
     body { font-family: Georgia, serif; color: #111; margin: 24px; }
     h1 { margin: 0 0 4px 0; color: #9B1C2E; }

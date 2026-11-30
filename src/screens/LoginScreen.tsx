@@ -18,14 +18,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Txt } from '@/components/ficha-ui';
-import { DesktopBreakpoint } from '@/constants/theme';
+import { DesktopBreakpoint, Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { resetPassword, signIn, signInAsGuest, signUp, traduzErroAuth } from '@/services/auth';
 
 const DESTAQUES = [
   {
     icone: 'document-text-outline' as const,
-    titulo: 'Fichas 5e + Homebrew',
+    titulo: 'Oficial + Homebrew',
     texto: 'Raças, classes, subclasses e magias do 5etools ou customizadas.',
   },
   {
@@ -108,12 +108,12 @@ export default function LoginScreen() {
                 <View style={[styles.badgePill, { borderColor: t.primary, backgroundColor: t.backgroundElement }]}>
                   <MaterialCommunityIcons name="dice-d20" size={16} color={t.primary} />
                   <Text style={{ color: t.primary, fontWeight: '800', fontSize: 12 }}>
-                    D&D 5a Edição · Web e Android
+                    Fichas D&D · Web e Android
                   </Text>
                 </View>
 
-                <Text style={[styles.heroTitle, { color: t.text }]}>
-                  Suas fichas e sua mesa em um só lugar.
+                <Text style={[styles.heroTitle, { color: t.text, fontFamily: Fonts.serif }]}>
+                  Suas fichas e sua mesa em sintonia.
                 </Text>
                 <Txt style={[styles.heroSub, { color: t.textSecondary }]}>
                   Crie personagens em minutos, role direto da ficha e acompanhe o combate em tempo real com seus amigos.
@@ -151,7 +151,6 @@ export default function LoginScreen() {
                 {
                   backgroundColor: t.backgroundElement,
                   borderColor: t.border,
-                  borderTopColor: t.primary,
                 },
               ]}>
               <Image
@@ -159,7 +158,7 @@ export default function LoginScreen() {
                 style={styles.logo}
                 resizeMode="contain"
               />
-              <Text style={[styles.title, { color: t.text }]}>Fichas D&D</Text>
+              <Text style={[styles.title, { color: t.text, fontFamily: Fonts.serif }]}>Fichas D&D</Text>
               <Txt style={{ textAlign: 'center', marginBottom: isDesktop ? 14 : 8, color: t.textSecondary }}>
                 {cadastro ? 'Crie sua conta para salvar na nuvem' : 'Acesse sua conta ou entre como convidado'}
               </Txt>
@@ -302,14 +301,13 @@ const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: 12 },
   editorialCard: {
     borderWidth: 1,
-    borderTopWidth: 4,
-    borderRadius: 20,
+    borderRadius: 22,
     padding: 26,
     shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
+    shadowOpacity: 0.32,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
   logo: { width: 80, height: 80, alignSelf: 'center', marginBottom: 2 },
   title: { fontSize: 30, fontWeight: '900', textAlign: 'center' },

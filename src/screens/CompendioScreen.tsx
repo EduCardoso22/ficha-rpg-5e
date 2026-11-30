@@ -11,6 +11,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   TextInput,
   useWindowDimensions,
   View,
@@ -19,7 +20,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, Label, Txt } from '@/components/ficha-ui';
 import { TutorialTarget } from '@/components/TutorialTarget';
-import { DesktopBreakpoint, MaxContentWidth, MaxDesktopWidth } from '@/constants/theme';
+import { DesktopBreakpoint, Fonts, MaxContentWidth, MaxDesktopWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   Background5e,
@@ -553,6 +554,120 @@ export default function CompendioScreen() {
               }}
             />
           </View>
+        ) : isDesktop ? (
+          <View style={styles.splitWrap}>
+            {/* Coluna Esquerda: Indice do Tomo */}
+            <View style={[styles.splitLeft, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+              <FlatList
+                data={filtrados}
+                keyExtractor={(item, idx) => `${item.name}|${item.source}|${idx}`}
+                initialNumToRender={24}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ padding: 10, gap: 6 }}
+                renderItem={({ item, index }) => {
+                  const key = `${item.name}|${item.source}`;
+                  const ativo = aberto ? aberto === key : index === 0;
+                  return (
+                    <Pressable
+                      onPress={() => setAberto(key)}
+                      style={[
+                        styles.tomeItem,
+                        {
+                          borderColor: ativo ? t.primary : 'transparent',
+                          backgroundColor: ativo ? t.backgroundSelected : 'transparent',
+                        },
+                      ]}>
+                      <Txt serif bold style={{ fontSize: 15 }}>{item.name}</Txt>
+                      <Text style={{ color: t.textSecondary, fontSize: 11.5 }}>{item.source}</Text>
+                    </Pressable>
+                  );
+                }}
+              />
+            </View>
+
+            {/* Coluna Direita: Pagina de Leitura Aberta (Prototipo 6) */}
+            <ScrollView style={[styles.splitRight, { backgroundColor: t.backgroundElement, borderColor: t.border }]} contentContainerStyle={{ padding: 22, gap: 12 }}>
+              {(() => {
+                const sel =
+                  filtrados.find((x) => `${x.name}|${x.source}` === aberto) ?? filtrados[0];
+                if (!sel) return <Label>Nenhum resultado encontrado.</Label>;
+
+                let subtitulo = sel.source;
+                let detalhe = '';
+                if (aba === 'racas') {
+                  const r = sel as Race5e;
+                  subtitulo = `${r.source} · Deslocamento ${deslocamentoEmMetros(r)} m · ${textoBonusRacial(r)}`;
+                  detalhe = entriesParaTexto(r.entries);
+                } else if (aba === 'classes') {
+                  const c = sel as Class5e;
+                  const hab = atributoDe5etools(c.spellcastingAbility);
+                  const resist = (c.proficiency ?? [])
+                    .map((p) => ATRIBUTO_NOMES[atributoDe5etools(p) as AtributoKey])
+                    .filter(Boolean)
+                    .join(', ');
+                  subtitulo = `${c.source} · Dado de Vida d${c.hd?.faces ?? '?'}`;
+                  detalhe = [
+                    `Dado de Vida: 1d${c.hd?.faces ?? '?'} por nível`,
+                    `Testes de Resistência: ${resist || '-'}`,
+                    `Habilidade de Conjuração: ${hab ? ATRIBUTO_NOMES[hab] : 'Nenhuma'}`,
+                  ].join('\n');
+                } else if (aba === 'itens') {
+                  const it = sel as Item5e;
+                  subtitulo = [
+                    it.source,
+                    it.rarity && it.rarity !== 'none' ? it.rarity : 'Mundano',
+                    it.weight ? `${it.weight} lb.` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  detalhe = entriesParaTexto(it.entries);
+                } else if (aba === 'bestiario') {
+                  const m = sel as Monster5e;
+                  const rm = resumoMonstro(m);
+                  subtitulo = `${m.source} · ND ${rm.cr} · CA ${rm.ca} · PV ${rm.pv} · ${rm.tipo}`;
+                  detalhe = detalhesMonstro(m);
+                } else {
+                  const f = sel as Feat5e | Background5e;
+                  subtitulo = `${f.source} · ${aba === 'talentos' ? 'Talento (Feat)' : 'Antecedente'}`;
+                  detalhe = entriesParaTexto(f.entries);
+                }
+
+                return (
+                  <>
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Label style={{ color: t.primary, marginBottom: 0 }}>{subtitulo}</Label>
+                        <Text style={{ color: t.text, fontFamily: Fonts.serif, fontSize: 26, fontWeight: '700' }}>
+                          {sel.name}
+                        </Text>
+                      </View>
+                      {podeAdicionarNaFicha && (aba === 'talentos' || aba === 'itens' || aba === 'bestiario') ? (
+                        <Button
+                          title="Adicionar na Ficha"
+                          icon="add-circle-outline"
+                          onPress={() => adicionarNaFicha(sel as Feat5e | Item5e | Monster5e, detalhe)}
+                        />
+                      ) : null}
+                    </View>
+
+                    <View style={{ height: 1, backgroundColor: t.border, marginVertical: 4 }} />
+
+                    {(detalhe || 'Sem descrição detalhada.').split('\n\n').map((bloco, i) => (
+                      <Txt
+                        key={i}
+                        style={{
+                          fontSize: 14.5,
+                          lineHeight: 23,
+                          color: i === 0 && aba === 'bestiario' ? t.primary : t.text,
+                        }}>
+                        {bloco}
+                      </Txt>
+                    ))}
+                  </>
+                );
+              })()}
+            </ScrollView>
+          </View>
         ) : (
           <FlatList
             data={filtrados}
@@ -680,11 +795,35 @@ const styles = StyleSheet.create({
   editorialHeader: {
     margin: 12,
     marginBottom: 6,
-    padding: 12,
-    gap: 8,
-    borderRadius: 16,
+    padding: 14,
+    gap: 10,
+    borderRadius: 18,
     borderWidth: 1,
-    borderTopWidth: 3,
+  },
+  splitWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 14,
+    padding: 12,
+    paddingTop: 6,
+  },
+  splitLeft: {
+    width: '38%',
+    borderWidth: 1,
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
+  splitRight: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 18,
+  },
+  tomeItem: {
+    borderWidth: 1.5,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 2,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   atalhoPill: {

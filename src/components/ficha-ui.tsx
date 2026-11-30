@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ReactNode, useState } from 'react';
-import { Pressable, StyleProp, StyleSheet, Text, TextInput, TextStyle, View, ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleProp, StyleSheet, Text, TextInput, TextStyle, View, ViewStyle } from 'react-native';
 
-import { Radii } from '@/constants/theme';
+import { Fonts, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useFichaStore, useField, setField } from '@/store/useFichaStore';
+import { setField, useFichaStore, useField } from '@/store/useFichaStore';
 import { clamp } from '@/utils/calc';
 
 export function useReadOnly() {
@@ -25,8 +25,10 @@ export function Card({
     <View
       style={[
         styles.card,
-        { backgroundColor: t.backgroundElement, borderColor: t.border },
-        accent && { borderTopWidth: 3, borderTopColor: t.primary },
+        {
+          backgroundColor: t.backgroundElement,
+          borderColor: accent ? t.primary : t.border,
+        },
         style,
       ]}>
       {children}
@@ -40,7 +42,7 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
     <View style={styles.sectionRow}>
       <View style={styles.sectionTitleWrap}>
         <View style={[styles.sectionAccentPill, { backgroundColor: t.primary }]} />
-        <Text style={[styles.section, { color: t.text }]}>{String(children).toUpperCase()}</Text>
+        <Text style={[styles.section, { color: t.text }]}>{children}</Text>
       </View>
       {right}
     </View>
@@ -56,18 +58,28 @@ export function Txt({
   children,
   style,
   bold,
+  serif,
+  mono,
   numberOfLines,
 }: {
   children: ReactNode;
   style?: StyleProp<TextStyle>;
   bold?: boolean;
+  serif?: boolean;
+  mono?: boolean;
   numberOfLines?: number;
 }) {
   const t = useTheme();
   return (
     <Text
       numberOfLines={numberOfLines}
-      style={[{ color: t.text, fontSize: 15 }, bold && { fontWeight: '700' }, style]}>
+      style={[
+        { color: t.text, fontSize: 15 },
+        serif && { fontFamily: Fonts.serif },
+        mono && { fontFamily: Fonts.mono },
+        bold && { fontWeight: '700' },
+        style,
+      ]}>
       {children}
     </Text>
   );
@@ -151,8 +163,8 @@ export function NumInput({
       }}
       style={[
         styles.num,
-        { backgroundColor: t.input, borderColor: t.border, color: t.text },
-        big && { fontSize: 24, fontWeight: '800', width: 76 },
+        { backgroundColor: t.input, borderColor: t.border, color: t.text, fontFamily: Fonts.mono },
+        big && { fontSize: 22, fontWeight: '800', width: 76 },
         style,
       ]}
     />
@@ -209,7 +221,8 @@ export function Button({
   icon?: keyof typeof Ionicons.glyphMap;
 }) {
   const t = useTheme();
-  const bg = variant === 'primary' ? t.primary : variant === 'danger' ? t.danger : 'transparent';
+  const bg = variant === 'primary' ? t.primary : variant === 'danger' ? t.danger : t.backgroundSelected;
+  const border = variant === 'ghost' ? t.border : bg;
   const fg = variant === 'ghost' ? t.text : variant === 'danger' ? '#fff' : t.onPrimary;
   return (
     <Pressable
@@ -217,10 +230,10 @@ export function Button({
       disabled={disabled}
       style={({ pressed }) => [
         styles.btn,
-        { backgroundColor: bg, borderColor: variant === 'ghost' ? t.border : bg, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
+        { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.5 : pressed ? 0.84 : 1 },
       ]}>
       {icon ? <Ionicons name={icon} size={17} color={fg} /> : null}
-      <Text style={{ color: fg, fontWeight: '700', fontSize: 15 }}>{title}</Text>
+      <Text style={{ color: fg, fontWeight: '700', fontSize: 14 }}>{title}</Text>
     </Pressable>
   );
 }
@@ -248,19 +261,19 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 14,
     shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    shadowOpacity: Platform.OS === 'web' ? 0.28 : 0.16,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
-  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  sectionTitleWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-  sectionAccentPill: { width: 3, height: 14, borderRadius: 2 },
-  section: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
-  label: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase', marginBottom: 4 },
-  input: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, minWidth: 0 },
-  num: { borderWidth: 1, borderRadius: Radii.sm, width: 58, minWidth: 0, paddingHorizontal: 6, paddingVertical: 6, textAlign: 'center', fontSize: 16, fontWeight: '700' },
-  iconBtn: { padding: 4 },
-  btn: { flexDirection: 'row', justifyContent: 'center', gap: 6, borderWidth: 1, borderRadius: Radii.md, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center' },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  sectionTitleWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  sectionAccentPill: { width: 4, height: 16, borderRadius: 2 },
+  section: { fontFamily: Fonts.serif, fontSize: 17, fontWeight: '700', letterSpacing: 0.2 },
+  label: { fontSize: 11, fontWeight: '700', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.6 },
+  input: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  num: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 8, paddingVertical: 6, fontSize: 16, textAlign: 'center', width: 64, maxWidth: '100%' },
+  iconBtn: { padding: 6 },
+  btn: { flexDirection: 'row', gap: 7, borderWidth: 1, borderRadius: Radii.md, paddingVertical: 11, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });

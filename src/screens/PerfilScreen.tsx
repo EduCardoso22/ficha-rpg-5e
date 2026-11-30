@@ -304,18 +304,18 @@ export default function PerfilScreen() {
         <View style={isDesktop ? styles.desktopCols : styles.mobileCol}>
           <View style={isDesktop ? styles.colHalf : styles.colFull}>
         {/* CARD DO PERFIL DO AVENTUREIRO */}
-        <Card accent>
+        <Card>
           <View style={styles.profileTop}>
             <View style={[styles.avatar, { backgroundColor: t.backgroundSelected, borderColor: t.primary }]}>
               {fotoExibida ? (
                 <Image source={{ uri: fotoExibida }} style={StyleSheet.absoluteFill} contentFit="cover" />
               ) : (
-                <Ionicons name={iconeAvatar(editandoPerfil ? avatar : pAtual.avatar)} size={32} color={t.primary} />
+                <Ionicons name={iconeAvatar(editandoPerfil ? avatar : pAtual.avatar)} size={30} color={t.primary} />
               )}
             </View>
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <Txt bold style={{ fontSize: 19 }}>{pAtual.apelido}</Txt>
+                <Txt serif bold style={{ fontSize: 20 }}>{pAtual.apelido}</Txt>
                 <View style={[styles.roleBadge, { backgroundColor: t.backgroundSelected, borderColor: t.primary }]}>
                   <Text style={{ fontSize: 11, fontWeight: '700', color: t.primary }}>
                     {labelPapel(pAtual.papel)}
@@ -460,7 +460,7 @@ export default function PerfilScreen() {
         </Card>
 
         {/* CARD DE AMIGOS & SOLICITAÇÕES MÚTUAS */}
-        <Card accent>
+        <Card>
           <SectionTitle
             right={
               amigos.length > 0 ? (
@@ -691,7 +691,7 @@ export default function PerfilScreen() {
         <TutorialTarget id="perfil-ajuda">
           <Card>
             <SectionTitle>Sobre o App e Ajuda</SectionTitle>
-            <Txt bold style={{ fontSize: 16, marginBottom: 4 }}>Fichas D&D (5e)</Txt>
+            <Txt bold style={{ fontSize: 16, marginBottom: 4 }}>Fichas D&D</Txt>
             <Txt style={{ color: t.textSecondary, fontSize: 14, marginBottom: 12 }}>
               Desenvolvido por Eduardo Cardoso Oliveira.
             </Txt>

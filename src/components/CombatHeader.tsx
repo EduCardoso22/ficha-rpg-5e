@@ -4,7 +4,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDim
 
 import { StepperModal } from '@/components/StepperModal';
 import { Button, Label, SectionTitle, Txt, useReadOnly } from '@/components/ficha-ui';
-import { DesktopBreakpoint } from '@/constants/theme';
+import { DesktopBreakpoint, Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { alterarPv } from '@/store/acoesFicha';
 import { useDiceStore } from '@/store/useDiceStore';
@@ -62,7 +62,7 @@ export function CombatHeader() {
   const rolarD20 = useDiceStore((s) => s.rolarD20);
 
   const razao = pv.total > 0 ? pv.atual / pv.total : 0;
-  const corPv = razao <= 0.25 ? t.danger : razao <= 0.5 ? '#F59E0B' : t.success;
+  const corPv = razao <= 0.25 ? t.danger : razao <= 0.5 ? '#38BDF8' : t.success;
   const ini = modificador(des) + extra;
 
   const toggleCondicao = (c: string) => {
@@ -77,8 +77,9 @@ export function CombatHeader() {
         {
           backgroundColor: t.backgroundElement,
           borderColor: t.border,
-          borderTopWidth: 3,
-          borderTopColor: t.primary,
+          borderRadius: 18,
+          marginHorizontal: 12,
+          marginTop: 10,
         },
       ]}>
       <View style={isDesktop ? styles.desktopHeroRow : undefined}>
@@ -88,9 +89,9 @@ export function CombatHeader() {
             <BotaoPv icone="remove" cor={t.danger} disabled={ro} onPress={() => alterarPv(-1)} onLongPress={() => alterarPv(-5)} />
             <View style={{ flex: 1, alignItems: 'center' }}>
               <Label style={{ marginBottom: 0 }}>Pontos de Vida</Label>
-              <Text style={{ color: corPv, fontSize: 36, fontWeight: '900', lineHeight: 42 }}>
+              <Text style={{ color: corPv, fontFamily: Fonts.mono, fontSize: 34, fontWeight: '900', lineHeight: 40 }}>
                 {pv.atual}
-                <Text style={{ color: t.textSecondary, fontSize: 18, fontWeight: '700' }}> / {pv.total}</Text>
+                <Text style={{ color: t.textSecondary, fontSize: 18, fontWeight: '700' }}>/{pv.total}</Text>
               </Text>
               {pv.temp > 0 ? <Text style={{ color: t.primary, fontWeight: '700', fontSize: 12 }}>+{pv.temp} temporários</Text> : null}
             </View>

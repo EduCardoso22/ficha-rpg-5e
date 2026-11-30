@@ -68,9 +68,9 @@ export type MoedaKey = (typeof MOEDA_KEYS)[number];
 export const MOEDA_LABELS: Record<MoedaKey, { sigla: string; cor: string }> = {
   pc: { sigla: 'PC', cor: '#B87333' },
   pp: { sigla: 'PP', cor: '#9EA7B0' },
-  pe: { sigla: 'PE', cor: '#607D8B' },
-  po: { sigla: 'PO', cor: '#D4AF37' },
-  pl: { sigla: 'PL', cor: '#7B9095' },
+  pe: { sigla: 'PE', cor: '#64748B' },
+  po: { sigla: 'PO', cor: '#38BDF8' },
+  pl: { sigla: 'PL', cor: '#A78BFA' },
 };
 
 export interface ItemEquipamento {
