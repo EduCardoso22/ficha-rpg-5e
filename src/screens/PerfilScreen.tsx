@@ -42,6 +42,7 @@ import {
   PerfilUsuario,
   aceitarSolicitacaoAmizade,
   criarPerfilPadrao,
+  desfazerAmizadeCompleta,
   enviarSolicitacaoAmizade,
   escutarMeuPerfil,
   escutarMinhasAmizades,
@@ -249,6 +250,13 @@ export default function PerfilScreen() {
 
   const enviarSolicitacao = async () => {
     if (!user || !perfil) return;
+    if (user.isAnonymous || user.isLocalGuest) {
+      mostrarAviso(
+        'Conta necessária',
+        'Entre com uma conta de e-mail para enviar e manter vínculos permanentes de amizade.',
+      );
+      return;
+    }
     const termo = buscaAmigo.trim();
     if (!termo) return;
 
@@ -292,6 +300,42 @@ export default function PerfilScreen() {
       setAmigos(atualizados);
     } finally {
       setSincronizandoAmigos(false);
+    }
+  };
+
+  const pedirDesfazerAmizade = (amigo: AmigoRef) => {
+    if (!user) return;
+    const msg = `Deseja desfazer a amizade com ${amigo.apelido}? O vínculo será encerrado imediatamente para vocês dois.`;
+    const executar = async () => {
+      const anteriores = amigos;
+      setAmigos((atual) => atual.filter((x) => x.uid !== amigo.uid));
+      try {
+        await desfazerAmizadeCompleta(user.uid, amigo);
+      } catch (e) {
+        setAmigos(anteriores);
+        mostrarAviso('Erro ao desfazer amizade', (e as Error).message);
+      }
+    };
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(msg)) void executar();
+      return;
+    }
+    Alert.alert('Desfazer amizade', msg, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Desfazer', style: 'destructive', onPress: () => void executar() },
+    ]);
+  };
+
+  const responderSolicitacao = async (reqId: string, acao: 'aceitar' | 'recusar') => {
+    try {
+      if (acao === 'aceitar') {
+        await aceitarSolicitacaoAmizade(reqId, pAtual);
+      } else {
+        await recusarOuRemoverAmizade(reqId);
+      }
+    } catch (e) {
+      mostrarAviso('Erro na solicitação', (e as Error).message);
     }
   };
 
@@ -554,12 +598,12 @@ export default function PerfilScreen() {
                   </View>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <Pressable
-                      onPress={() => void aceitarSolicitacaoAmizade(req.id, pAtual)}
+                      onPress={() => void responderSolicitacao(req.id, 'aceitar')}
                       style={[styles.reqBtn, { flex: 1, alignItems: 'center', backgroundColor: t.success }]}>
                       <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>Aceitar</Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => void recusarOuRemoverAmizade(req.id)}
+                      onPress={() => void responderSolicitacao(req.id, 'recusar')}
                       style={[styles.reqBtn, { flex: 1, alignItems: 'center', borderColor: t.danger, borderWidth: 1 }]}>
                       <Text style={{ color: t.danger, fontWeight: '700', fontSize: 12 }}>Recusar</Text>
                     </Pressable>
@@ -580,7 +624,7 @@ export default function PerfilScreen() {
                   <Txt style={{ flex: 1, fontSize: 13 }}>
                     {req.toPerfil.apelido} ({req.toPerfil.email})
                   </Txt>
-                  <Pressable onPress={() => void recusarOuRemoverAmizade(req.id)}>
+                  <Pressable onPress={() => void responderSolicitacao(req.id, 'recusar')}>
                     <Text style={{ color: t.danger, fontSize: 12, fontWeight: '700' }}>Cancelar</Text>
                   </Pressable>
                 </View>
@@ -629,14 +673,12 @@ export default function PerfilScreen() {
                         </Txt>
                       ) : null}
                     </View>
-                    {a.amizadeId ? (
-                      <IconButton
-                        name="trash-outline"
-                        size={18}
-                        color={t.danger}
-                        onPress={() => void recusarOuRemoverAmizade(a.amizadeId!)}
-                      />
-                    ) : null}
+                    <IconButton
+                      name="trash-outline"
+                      size={18}
+                      color={t.danger}
+                      onPress={() => pedirDesfazerAmizade(a)}
+                    />
                   </View>
 
                   <View style={styles.friendActions}>

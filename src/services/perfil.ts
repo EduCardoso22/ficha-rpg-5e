@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  arrayRemove,
   collection,
   deleteDoc,
   doc,
@@ -8,6 +9,7 @@ import {
   onSnapshot,
   query,
   setDoc,
+  Unsubscribe,
   updateDoc,
   where,
 } from 'firebase/firestore';
@@ -258,18 +260,44 @@ export async function enviarSolicitacaoAmizade(
   return { status: 'sent', alvo };
 }
 
-const AMIZADES_CACHE_PREFIX = 'ficha5e:amizades:v1:';
+const AMIZADES_CACHE_PREFIX = 'ficha5e:amizades:v2:';
 
-/** Ouve em tempo real as amizades aceitas e solicitações pendentes (recebidas e enviadas). */
+/**
+ * Ouve em tempo real as amizades aceitas e solicitações pendentes (recebidas e enviadas),
+ * sincronizando automaticamente os dados vivos de perfil (apelido, foto e sala ativa) de cada amigo.
+ */
 export function escutarMinhasAmizades(
   uid: string,
   cb: (dados: { amigos: AmigoRef[]; recebidas: AmizadeDoc[]; enviadas: AmizadeDoc[] }) => void,
   onError?: (err: Error) => void,
 ): () => void {
   let ativo = true;
+  let recebeuRemoto = false;
+  let baseAmigos: AmigoRef[] = [];
+  let baseRecebidas: AmizadeDoc[] = [];
+  let baseEnviadas: AmizadeDoc[] = [];
+  const perfisVivos = new Map<string, AmigoRef>();
+  const perfilUnsubs = new Map<string, Unsubscribe>();
+
+  const emitir = () => {
+    if (!ativo) return;
+    const amigosMesclados = baseAmigos.map((a) => {
+      const vivo = perfisVivos.get(a.uid);
+      return vivo ? { ...vivo, amizadeId: a.amizadeId } : a;
+    });
+    const res = {
+      amigos: amigosMesclados,
+      recebidas: baseRecebidas,
+      enviadas: baseEnviadas,
+    };
+    AsyncStorage.setItem(AMIZADES_CACHE_PREFIX + uid, JSON.stringify(res)).catch(() => {});
+    cb(res);
+  };
+
+  // So usa o cache local se o snapshot em tempo real do Firestore ainda nao tiver respondido
   AsyncStorage.getItem(AMIZADES_CACHE_PREFIX + uid)
     .then((raw) => {
-      if (ativo && raw) {
+      if (ativo && !recebeuRemoto && raw) {
         cb(JSON.parse(raw) as { amigos: AmigoRef[]; recebidas: AmizadeDoc[]; enviadas: AmizadeDoc[] });
       }
     })
@@ -280,7 +308,8 @@ export function escutarMinhasAmizades(
     q,
     (snap) => {
       if (!ativo) return;
-      const amigos: AmigoRef[] = [];
+      recebeuRemoto = true;
+      const amigosMap = new Map<string, AmigoRef>();
       const recebidas: AmizadeDoc[] = [];
       const enviadas: AmizadeDoc[] = [];
 
@@ -288,15 +317,46 @@ export function escutarMinhasAmizades(
         const docData = { ...(d.data() as Omit<AmizadeDoc, 'id'>), id: d.id };
         if (docData.status === 'accepted') {
           const outro = docData.fromUid === uid ? docData.toPerfil : docData.fromPerfil;
-          amigos.push({ ...outro, amizadeId: d.id });
+          if (outro?.uid && outro.uid !== uid) {
+            amigosMap.set(outro.uid, { ...outro, amizadeId: d.id });
+          }
         } else if (docData.status === 'pending') {
           if (docData.toUid === uid) recebidas.push(docData);
           else enviadas.push(docData);
         }
       }
-      const res = { amigos, recebidas, enviadas };
-      AsyncStorage.setItem(AMIZADES_CACHE_PREFIX + uid, JSON.stringify(res)).catch(() => {});
-      cb(res);
+
+      baseAmigos = [...amigosMap.values()];
+      baseRecebidas = recebidas;
+      baseEnviadas = enviadas;
+
+      // Remove listeners de perfis que deixaram de ser amigos
+      const uidsAtuais = new Set(baseAmigos.map((a) => a.uid));
+      for (const [amigoUid, u] of perfilUnsubs.entries()) {
+        if (!uidsAtuais.has(amigoUid)) {
+          u();
+          perfilUnsubs.delete(amigoUid);
+          perfisVivos.delete(amigoUid);
+        }
+      }
+
+      // Assina em tempo real o perfil de cada amigo aceito (foto, apelido, sala ativa)
+      for (const amigo of baseAmigos) {
+        if (!perfilUnsubs.has(amigo.uid)) {
+          const u = onSnapshot(
+            doc(db, 'perfis', amigo.uid),
+            (pSnap) => {
+              if (!ativo || !pSnap.exists()) return;
+              perfisVivos.set(amigo.uid, perfilParaAmigoRef(pSnap.data() as PerfilUsuario));
+              emitir();
+            },
+            () => {},
+          );
+          perfilUnsubs.set(amigo.uid, u);
+        }
+      }
+
+      emitir();
     },
     (err) => {
       if (ativo && onError) onError(err);
@@ -306,6 +366,8 @@ export function escutarMinhasAmizades(
   return () => {
     ativo = false;
     unsub();
+    for (const u of perfilUnsubs.values()) u();
+    perfilUnsubs.clear();
   };
 }
 
@@ -319,6 +381,50 @@ export async function aceitarSolicitacaoAmizade(amizadeId: string, meuPerfil: Pe
 
 export async function recusarOuRemoverAmizade(amizadeId: string): Promise<void> {
   await deleteDoc(doc(db, 'amizades', amizadeId));
+}
+
+/**
+ * Desfaz o vinculo mutuo de amizade para AMBOS os usuarios simultaneamente
+ * (apagando o documento compartilhado e eventuais duplicatas) e revoga
+ * o compartilhamento automatico de fichas minhas com o e-mail do ex-amigo.
+ */
+export async function desfazerAmizadeCompleta(meuUid: string, amigo: AmigoRef): Promise<void> {
+  const idsParaApagar = new Set<string>();
+  if (amigo.amizadeId) idsParaApagar.add(amigo.amizadeId);
+  const pairId = [meuUid, amigo.uid].sort().join('_');
+  idsParaApagar.add(pairId);
+
+  const q = query(collection(db, 'amizades'), where('uids', 'array-contains', meuUid));
+  const snap = await getDocs(q).catch(() => null);
+  if (snap) {
+    for (const d of snap.docs) {
+      const data = d.data() as Partial<AmizadeDoc>;
+      if (Array.isArray(data.uids) && data.uids.includes(amigo.uid)) {
+        idsParaApagar.add(d.id);
+      }
+    }
+  }
+
+  await Promise.all([...idsParaApagar].map((id) => deleteDoc(doc(db, 'amizades', id))));
+
+  // Revoga leitura do e-mail do ex-amigo nas minhas fichas compartilhadas
+  const emailExAmigo = (amigo.email || '').trim().toLowerCase();
+  if (emailExAmigo) {
+    const qFichas = query(collection(db, 'fichas'), where('ownerId', '==', meuUid));
+    const fichasSnap = await getDocs(qFichas).catch(() => null);
+    if (fichasSnap) {
+      await Promise.all(
+        fichasSnap.docs
+          .filter((fDoc) => {
+            const emails = (fDoc.data() as { sharedWithEmails?: string[] }).sharedWithEmails ?? [];
+            return emails.includes(emailExAmigo);
+          })
+          .map((fDoc) =>
+            updateDoc(fDoc.ref, { sharedWithEmails: arrayRemove(emailExAmigo) }).catch(() => {}),
+          ),
+      );
+    }
+  }
 }
 
 /** Busca os dados mais recentes de cada amigo diretamente na coleção perfis. */
