@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Unsubscribe } from 'firebase/firestore';
 import { Alert, Platform } from 'react-native';
 import { create } from 'zustand';
@@ -36,9 +37,34 @@ export const useFichasListStore = create<ListState>((set, get) => ({
       ];
       return;
     }
-    const onError = (e: Error) => set({ error: e.message, loading: false });
+    const cacheKey = `offline:minhas:v1:${uid}`;
+    void AsyncStorage.getItem(cacheKey)
+      .then((raw) => {
+        if (!raw) return;
+        const salvas = JSON.parse(raw) as Ficha[];
+        if (Array.isArray(salvas) && get().loading) {
+          set({ minhas: salvas, loading: false });
+        }
+      })
+      .catch(() => {});
+
+    const onError = (e: Error) => {
+      // Se ja hidratou fichas do cache offline, mantem a lista visivel sem travar a tela
+      if (get().minhas.length > 0) {
+        set({ loading: false });
+      } else {
+        set({ error: e.message, loading: false });
+      }
+    };
     unsubs = [
-      ouvirMinhasFichas(uid, (minhas) => set({ minhas, loading: false }), onError),
+      ouvirMinhasFichas(
+        uid,
+        (minhas) => {
+          set({ minhas, loading: false, error: null });
+          void AsyncStorage.setItem(cacheKey, JSON.stringify(minhas)).catch(() => {});
+        },
+        onError,
+      ),
       ...(email ? [ouvirFichasCompartilhadas(email, (compartilhadas) => set({ compartilhadas }), onError)] : []),
     ];
   },

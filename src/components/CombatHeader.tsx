@@ -3,14 +3,35 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { StepperModal } from '@/components/StepperModal';
-import { Button, Label, SectionTitle, Txt, useReadOnly } from '@/components/ficha-ui';
+import { Button, Label, NumInput, SectionTitle, Txt, useReadOnly } from '@/components/ficha-ui';
 import { DesktopBreakpoint, Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { alterarPv } from '@/store/acoesFicha';
 import { useDiceStore } from '@/store/useDiceStore';
 import { setField, useField } from '@/store/useFichaStore';
-import { CONDICOES_5E } from '@/types/ficha';
-import { fmt, modificador } from '@/utils/calc';
+import { ArmaduraConfig, ArmaduraModo, AtributoKey, CONDICOES_5E } from '@/types/ficha';
+import { calcularCa, fmt, modificador } from '@/utils/calc';
+
+const PRESETS_ARMADURA: {
+  id: string;
+  label: string;
+  modo: ArmaduraModo;
+  base: number;
+}[] = [
+  { id: 'manual', label: 'Manual (Valor Fixo)', modo: 'manual', base: 10 },
+  { id: 'sem_armadura', label: 'Sem Armadura (10 + DES)', modo: 'sem_armadura', base: 10 },
+  { id: 'couro', label: 'Leve: Couro (11 + DES)', modo: 'leve', base: 11 },
+  { id: 'couro_batido', label: 'Leve: Couro Batido (12 + DES)', modo: 'leve', base: 12 },
+  { id: 'arcana', label: 'Armadura Arcana (13 + DES)', modo: 'armadura_arcana', base: 13 },
+  { id: 'camisao', label: 'Média: Camisão (13 + DES máx 2)', modo: 'media', base: 13 },
+  { id: 'peitoral', label: 'Média: Peitoral / Brunea (14 + DES máx 2)', modo: 'media', base: 14 },
+  { id: 'meia', label: 'Média: Meia-Armadura (15 + DES máx 2)', modo: 'media', base: 15 },
+  { id: 'malha', label: 'Pesada: Cota de Malha (16)', modo: 'pesada', base: 16 },
+  { id: 'talas', label: 'Pesada: Talas (17)', modo: 'pesada', base: 17 },
+  { id: 'placas', label: 'Pesada: Placas (18)', modo: 'pesada', base: 18 },
+  { id: 'barbaro', label: 'Bárbaro: s/ Armadura (10 + DES + CON)', modo: 'barbaro', base: 10 },
+  { id: 'monge', label: 'Monge: s/ Armadura (10 + DES + SAB)', modo: 'monge', base: 10 },
+];
 
 function BotaoPv({
   icone,
@@ -59,7 +80,9 @@ export function CombatHeader() {
   const isDesktop = width >= DesktopBreakpoint;
   const pv = useField<{ atual: number; total: number; temp: number }>('pv');
   const ca = useField<number>('ca');
-  const des = useField<number>('atributos.des');
+  const atributos = useField<Record<AtributoKey, number>>('atributos');
+  const armaduraConfig = useField<ArmaduraConfig | undefined>('armaduraConfig');
+  const des = atributos?.des ?? 10;
   const extra = useField<number>('iniciativaExtra');
   const inspiracao = useField<boolean>('inspiracao') ?? false;
   const concentrando = useField<string>('concentrando') ?? '';
@@ -70,6 +93,23 @@ export function CombatHeader() {
   const [editaIni, setEditaIni] = useState(false);
   const [modalStatus, setModalStatus] = useState(false);
   const rolarD20 = useDiceStore((s) => s.rolarD20);
+
+  const caExibida = calcularCa({ ca, atributos, armaduraConfig });
+  const cfgAtual: ArmaduraConfig = armaduraConfig ?? {
+    modo: 'manual',
+    baseArmadura: ca,
+    escudo: false,
+    bonusExtra: 0,
+  };
+
+  const atualizarArmaduraConfig = (patch: Partial<ArmaduraConfig>) => {
+    const novaCfg: ArmaduraConfig = { ...cfgAtual, ...patch };
+    setField('armaduraConfig', novaCfg);
+    if (novaCfg.modo !== 'manual') {
+      const novoValor = calcularCa({ ca, atributos, armaduraConfig: novaCfg });
+      setField('ca', novoValor);
+    }
+  };
 
   const razao = pv.total > 0 ? pv.atual / pv.total : 0;
   const corPv = razao <= 0.25 ? t.danger : razao <= 0.5 ? '#38BDF8' : t.success;
@@ -120,9 +160,11 @@ export function CombatHeader() {
             style={({ pressed }) => [styles.stat, { backgroundColor: pressed ? t.backgroundSelected : 'transparent' }]}>
             <View style={isDesktop ? styles.shield : styles.shieldCompact}>
               <Ionicons name="shield" size={isDesktop ? 62 : 48} color={t.primary} />
-              <Text style={[styles.shieldTxt, !isDesktop && { fontSize: 19, top: 13 }, { color: t.onPrimary }]}>{ca}</Text>
+              <Text style={[styles.shieldTxt, !isDesktop && { fontSize: 19, top: 13 }, { color: t.onPrimary }]}>{caExibida}</Text>
             </View>
-            <Label style={{ marginBottom: 0, fontSize: 10 }}>CA</Label>
+            <Label style={{ marginBottom: 0, fontSize: 10 }}>
+              {cfgAtual.modo === 'manual' ? 'CA' : 'CA (Auto)'}
+            </Label>
           </Pressable>
 
           <View style={{ alignItems: 'center' }}>
@@ -208,15 +250,95 @@ export function CombatHeader() {
         </Pressable>
       </View>
 
-      <StepperModal
-        visible={editaCa}
-        title="Classe de Armadura"
-        value={ca}
-        min={0}
-        max={40}
-        onChange={(n) => setField('ca', n)}
-        onClose={() => setEditaCa(false)}
-      />
+      {/* Modal de Calculo Automatico ou Manual de Classe de Armadura */}
+      <Modal visible={editaCa} transparent animationType="fade" onRequestClose={() => setEditaCa(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { maxHeight: '88%', backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <SectionTitle>Classe de Armadura</SectionTitle>
+              <View style={[styles.statusChip, { borderColor: t.primary, backgroundColor: t.backgroundSelected }]}>
+                <Txt mono bold style={{ fontSize: 18, color: t.primary }}>CA {caExibida}</Txt>
+              </View>
+            </View>
+
+            <Label style={{ marginBottom: 2 }}>Fórmula ou Armadura Equipada</Label>
+            <ScrollView style={{ maxHeight: 230 }} contentContainerStyle={{ gap: 6 }}>
+              {PRESETS_ARMADURA.map((p) => {
+                const selecionado =
+                  cfgAtual.modo === p.modo &&
+                  (p.modo !== 'leve' && p.modo !== 'media' && p.modo !== 'pesada'
+                    ? true
+                    : cfgAtual.baseArmadura === p.base);
+                return (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => atualizarArmaduraConfig({ modo: p.modo, baseArmadura: p.base })}
+                    style={[
+                      styles.condChip,
+                      {
+                        borderColor: selecionado ? t.primary : t.border,
+                        backgroundColor: selecionado ? t.primary : t.backgroundSelected,
+                      },
+                    ]}>
+                    <Text style={{ color: selecionado ? t.onPrimary : t.text, fontWeight: '700', fontSize: 13 }}>
+                      {p.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {cfgAtual.modo === 'manual' ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
+                <Label style={{ marginBottom: 0 }}>Valor Fixo da CA</Label>
+                <NumInput
+                  value={ca}
+                  min={0}
+                  max={40}
+                  big
+                  onChange={(n) => setField('ca', n)}
+                />
+              </View>
+            ) : (
+              <View style={{ gap: 8, marginTop: 4 }}>
+                {cfgAtual.modo !== 'monge' ? (
+                  <Pressable
+                    onPress={() => atualizarArmaduraConfig({ escudo: !cfgAtual.escudo })}
+                    style={[
+                      styles.condChip,
+                      {
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        borderColor: cfgAtual.escudo ? t.primary : t.border,
+                        backgroundColor: cfgAtual.escudo ? t.backgroundSelected : 'transparent',
+                      },
+                    ]}>
+                    <Txt bold style={{ fontSize: 13.5 }}>Usando Escudo (+2 na CA)</Txt>
+                    <Ionicons
+                      name={cfgAtual.escudo ? 'checkbox' : 'square-outline'}
+                      size={20}
+                      color={cfgAtual.escudo ? t.primary : t.textSecondary}
+                    />
+                  </Pressable>
+                ) : null}
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Label style={{ marginBottom: 0 }}>Bônus Extra (Mágico / Estilo Defesa)</Label>
+                  <NumInput
+                    value={cfgAtual.bonusExtra}
+                    min={-10}
+                    max={15}
+                    onChange={(n) => atualizarArmaduraConfig({ bonusExtra: n })}
+                  />
+                </View>
+              </View>
+            )}
+
+            <Button title="Concluir" onPress={() => setEditaCa(false)} />
+          </View>
+        </View>
+      </Modal>
       <StepperModal
         visible={editaIni}
         title="Bônus extra de Iniciativa"

@@ -34,6 +34,17 @@ export interface LootMesaItem {
   criadoEm: number;
 }
 
+export type CategoriaPista = 'pista' | 'npc' | 'missao' | 'local';
+
+export interface PistaMesaItem {
+  id: string;
+  titulo: string;
+  categoria: CategoriaPista;
+  texto: string;
+  revelada: boolean;
+  criadoEm: number;
+}
+
 export interface DadosMesa {
   codigo: string;
   mestreUid?: string | null;
@@ -42,6 +53,7 @@ export interface DadosMesa {
   iniciativas: IniciativaItem[];
   rolagens: RolagemMesa[];
   loot?: LootMesaItem[];
+  pistas?: PistaMesaItem[];
   updatedAt: number;
 }
 
@@ -187,6 +199,18 @@ export async function atualizarLootMesa(codigoRaw: string, loot: LootMesaItem[])
   await setDoc(ref, {
     ...atual,
     loot: loot.slice(0, 30),
+    updatedAt: Date.now(),
+  });
+}
+
+export async function atualizarPistasMesa(codigoRaw: string, pistas: PistaMesaItem[]) {
+  const codigo = codigoRaw.trim().toUpperCase();
+  const ref = doc(db, 'mesas', codigo);
+  const snap = await getDoc(ref);
+  const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
+  await setDoc(ref, {
+    ...atual,
+    pistas: pistas.slice(0, 40),
     updatedAt: Date.now(),
   });
 }

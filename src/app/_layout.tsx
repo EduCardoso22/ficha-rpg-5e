@@ -76,6 +76,7 @@ export default function RootLayout() {
       <OtaUpdateBanner />
       <TutorialModal />
       <Stack>
+        <Stack.Screen name="ver/[id]" options={{ headerShown: false }} />
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" options={{ headerShown: false }} />
         </Stack.Protected>

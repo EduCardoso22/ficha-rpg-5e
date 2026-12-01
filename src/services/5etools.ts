@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 import { ATRIBUTO_NOMES, AtributoKey } from '@/types/ficha';
 
@@ -58,24 +59,90 @@ export const NOMES_LIVROS: Record<string, string> = {
   ILLR: 'ILLR (MCDM: Illrigger)',
 };
 
-const CACHE_PREFIX = '5etools:v2:';
+const CACHE_PREFIX = '5etools:v3:';
+const WEB_CACHE_NAME = 'fichas-dnd-5etools-v3';
+const OFFLINE_READY_KEY = '5etools:offline-ready-at';
+const CHUNK_SIZE = 850_000; // Abaixo do limite de 2MB por linha do CursorWindow no Android
 const memory = new Map<string, unknown>();
+
+async function lerCachePersistente(cacheKey: string): Promise<string | null> {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && 'caches' in window) {
+    try {
+      const cache = await window.caches.open(WEB_CACHE_NAME);
+      const req = new Request(`https://offline.fichasdnd.local/${encodeURIComponent(cacheKey)}`);
+      const hit = await cache.match(req);
+      if (hit) return await hit.text();
+    } catch {
+      // Continua para fallback
+    }
+  }
+
+  const baseKey = CACHE_PREFIX + cacheKey;
+  const metaRaw = await AsyncStorage.getItem(`${baseKey}:meta`).catch(() => null);
+  if (metaRaw) {
+    try {
+      const meta = JSON.parse(metaRaw) as { chunks: number };
+      const keys = Array.from({ length: meta.chunks }, (_, i) => `${baseKey}:${i}`);
+      const pares = await AsyncStorage.multiGet(keys);
+      if (pares.every(([, val]) => val !== null)) {
+        return pares.map(([, val]) => val!).join('');
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return AsyncStorage.getItem(baseKey).catch(() => null);
+}
+
+async function gravarCachePersistente(cacheKey: string, text: string): Promise<void> {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && 'caches' in window) {
+    try {
+      const cache = await window.caches.open(WEB_CACHE_NAME);
+      const req = new Request(`https://offline.fichasdnd.local/${encodeURIComponent(cacheKey)}`);
+      await cache.put(
+        req,
+        new Response(text, { headers: { 'Content-Type': 'application/json; charset=utf-8' } }),
+      );
+      return;
+    } catch {
+      // Continua para fallback
+    }
+  }
+
+  const baseKey = CACHE_PREFIX + cacheKey;
+  if (text.length <= CHUNK_SIZE) {
+    await AsyncStorage.setItem(baseKey, text).catch(() => {});
+    return;
+  }
+
+  const partes: [string, string][] = [];
+  const totalChunks = Math.ceil(text.length / CHUNK_SIZE);
+  for (let i = 0; i < totalChunks; i++) {
+    partes.push([`${baseKey}:${i}`, text.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)]);
+  }
+  partes.push([`${baseKey}:meta`, JSON.stringify({ chunks: totalChunks })]);
+  await AsyncStorage.multiSet(partes).catch(() => {});
+}
 
 async function getJSONFromUrl<T>(fullUrl: string, cacheKey: string): Promise<T> {
   if (memory.has(cacheKey)) return memory.get(cacheKey) as T;
-  const key = CACHE_PREFIX + cacheKey;
-  const cached = await AsyncStorage.getItem(key).catch(() => null);
+  const cached = await lerCachePersistente(cacheKey);
   if (cached) {
-    const parsed = JSON.parse(cached) as T;
-    memory.set(cacheKey, parsed);
-    return parsed;
+    try {
+      const parsed = JSON.parse(cached) as T;
+      memory.set(cacheKey, parsed);
+      return parsed;
+    } catch {
+      // Se corrompido, busca novamente da rede
+    }
   }
   const res = await fetch(fullUrl);
   if (!res.ok) throw new Error(`5etools: ${res.status} em ${cacheKey}`);
   const text = await res.text();
   const parsed = JSON.parse(text) as T;
   memory.set(cacheKey, parsed);
-  AsyncStorage.setItem(key, text).catch(() => {});
+  await gravarCachePersistente(cacheKey, text);
   return parsed;
 }
 
@@ -821,4 +888,38 @@ export function resumoMagia(sp: Spell5e) {
     duracao: d ? (d.concentration ? 'Concentração' : d.type) : '-',
     ritual: !!sp.meta?.ritual,
   };
+}
+
+export async function lerStatusCompendioOffline(): Promise<number | null> {
+  const raw = await AsyncStorage.getItem(OFFLINE_READY_KEY).catch(() => null);
+  if (!raw) return null;
+  const ts = parseInt(raw, 10);
+  return Number.isNaN(ts) ? null : ts;
+}
+
+/**
+ * Baixa e grava localmente todos os pacotes principais do 5etools
+ * (Magias, Racas, Classes, Talentos, Itens, Antecedentes e Bestiario)
+ * para uso 100% sem internet no celular ou navegador.
+ */
+export async function baixarCompendioOffline(
+  onProgress?: (atual: number, total: number, rotulo: string) => void,
+): Promise<number> {
+  const etapas: { rotulo: string; fn: () => Promise<unknown> }[] = [
+    { rotulo: 'Raças', fn: listarRacas },
+    { rotulo: 'Classes e Subclasses', fn: listarClasses },
+    { rotulo: 'Antecedentes', fn: listarAntecedentes },
+    { rotulo: 'Talentos', fn: listarTalentos },
+    { rotulo: 'Magias', fn: carregarMagias },
+    { rotulo: 'Equipamentos e Itens', fn: listarItens },
+    { rotulo: 'Bestiário', fn: listarMonstros },
+  ];
+  const total = etapas.length;
+  for (let i = 0; i < total; i++) {
+    onProgress?.(i + 1, total, etapas[i].rotulo);
+    await etapas[i].fn();
+  }
+  const agora = Date.now();
+  await AsyncStorage.setItem(OFFLINE_READY_KEY, String(agora)).catch(() => {});
+  return agora;
 }

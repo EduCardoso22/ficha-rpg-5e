@@ -34,7 +34,7 @@ import {
 import { useAuthStore } from '@/store/useAuthStore';
 import { useFichaStore } from '@/store/useFichaStore';
 import { ATRIBUTOS, ATRIBUTO_NOMES, AtributoKey } from '@/types/ficha';
-import { fmt, modificador } from '@/utils/calc';
+import { bonusProficiencia, clamp, fmt, modificador } from '@/utils/calc';
 import { ESTILOS_NOME, EstiloNome, gerarNomePersonagem } from '@/utils/geradorNomes';
 import { ARRAY_PADRAO, aplicarArrayPadrao, atributoDe5etools } from '@/utils/montarFicha';
 
@@ -50,6 +50,7 @@ export default function NovaFichaScreen() {
   const [nomePersonagem, setNomePersonagem] = useState('');
   const [estiloNome, setEstiloNome] = useState<EstiloNome>('aleatorio');
   const [nomeJogador, setNomeJogador] = useState('');
+  const [nivelInicial, setNivelInicial] = useState(1);
   const [raca, setRaca] = useState<Race5e | null>(null);
   const [classe, setClasse] = useState<Class5e | null>(null);
   const [subclasse, setSubclasse] = useState<Subclass5e | null>(null);
@@ -142,7 +143,7 @@ export default function NovaFichaScreen() {
               subclassName: subclasse?.name,
               subclassShortName: subclasse?.shortName,
               subclassSource: subclasse?.source,
-              nivel: 1,
+              nivel: nivelInicial,
               incluirAnteriores: true,
             }).catch(() => [])
           : [];
@@ -150,6 +151,7 @@ export default function NovaFichaScreen() {
       const id = await criar(user.uid, user.email ?? '', {
         nomePersonagem,
         nomeJogador,
+        nivel: nivelInicial,
         raca: usarHomebrew ? null : raca,
         classe: usarHomebrew ? null : classe,
         subclasse: usarHomebrew ? null : subclasse,
@@ -178,6 +180,11 @@ export default function NovaFichaScreen() {
   const input = [styles.input, { backgroundColor: t.input, borderColor: t.border, color: t.text }];
   const habilidade = usarHomebrew ? habConjCustom : atributoDe5etools(classe?.spellcastingAbility);
   const bonusRaca = !usarHomebrew && aplicarBonusRacial ? bonusRacialFixo(raca ?? undefined) : {};
+  const facesPreview = usarHomebrew ? facesCustom : (classe?.hd?.faces ?? 8);
+  const modConPreview = modificador(Math.min(30, atributos.con + (bonusRaca.con ?? 0)));
+  const pvEstimado =
+    Math.max(1, facesPreview + modConPreview) +
+    (nivelInicial - 1) * Math.max(1, Math.floor(facesPreview / 2) + 1 + modConPreview);
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: t.background }}>
@@ -260,7 +267,46 @@ export default function NovaFichaScreen() {
 
           {passo === 1 ? (
             <Card>
-              <SectionTitle>Raça, Classe e Antecedente</SectionTitle>
+              <SectionTitle>Raça, Classe e Nível Inicial</SectionTitle>
+
+              <View style={[styles.info, { borderColor: t.border, marginBottom: 12, gap: 8 }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Label style={{ marginBottom: 2 }}>Nível Inicial (1 a 20)</Label>
+                    <Txt style={{ fontSize: 12.5, color: t.textSecondary }}>
+                      Prof. {fmt(bonusProficiencia(nivelInicial))} · PV inicial estimado: {pvEstimado}
+                    </Txt>
+                  </View>
+                  <NumInput
+                    value={nivelInicial}
+                    min={1}
+                    max={20}
+                    onChange={(n) => setNivelInicial(clamp(n, 1, 20))}
+                  />
+                </View>
+                <View style={styles.styleChipsWrap}>
+                  {[1, 3, 5, 8, 10, 15, 20].map((nv) => {
+                    const ativo = nivelInicial === nv;
+                    return (
+                      <Pressable
+                        key={nv}
+                        onPress={() => setNivelInicial(nv)}
+                        style={[
+                          styles.styleChip,
+                          {
+                            borderColor: ativo ? t.primary : t.border,
+                            backgroundColor: ativo ? t.primary : 'transparent',
+                          },
+                        ]}>
+                        <Txt bold style={{ fontSize: 11.5, color: ativo ? t.onPrimary : t.text }}>
+                          Nv {nv}
+                        </Txt>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
               <View style={[styles.modeRow, { marginBottom: 12 }]}>
                 <Pressable
                   onPress={() => setUsarHomebrew(false)}

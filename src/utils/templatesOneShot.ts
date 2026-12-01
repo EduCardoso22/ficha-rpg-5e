@@ -1,4 +1,5 @@
 import { Ficha } from '@/types/ficha';
+import { bonusProficiencia, calcularSlotsPorClasseNivel, clamp, fmt, modificador } from '@/utils/calc';
 
 export interface TemplateOneShot {
   id: string;
@@ -538,3 +539,40 @@ export const TEMPLATES_ONESHOT: TemplateOneShot[] = [
     },
   },
 ];
+
+/** Escalona qualquer template One-Shot para um nivel alvo (1 a 20), ajustando PV, Dados de Vida, Ataques e Slots. */
+export function escalonarTemplateOneShot(base: Partial<Ficha>, nivelAlvo: number): Partial<Ficha> {
+  const nv = clamp(nivelAlvo, 1, 20);
+  if (nv === 1) return base;
+  const faces = base.dadosVida?.faces ?? 8;
+  const attrs = base.atributos ?? { for: 10, des: 10, con: 10, int: 10, sab: 10, car: 10 };
+  const modCon = modificador(attrs.con);
+  const pvBase = base.pv?.total ?? Math.max(1, faces + modCon);
+  const ganhoPorNivel = Math.max(1, Math.floor(faces / 2) + 1 + modCon);
+  const novoPv = pvBase + (nv - 1) * ganhoPorNivel;
+
+  const deltaProf = bonusProficiencia(nv) - bonusProficiencia(1);
+  const ataques = (base.ataques ?? []).map((a) => {
+    const bAtual = parseInt(a.bonus, 10);
+    if (Number.isNaN(bAtual) || bAtual === 0) return a;
+    return { ...a, bonus: fmt(bAtual + deltaProf) };
+  });
+
+  const novosSlots = base.conjurador?.habilidade
+    ? calcularSlotsPorClasseNivel(base.conjurador.classe || base.classe || '', nv, base.conjurador.slots)
+    : null;
+
+  return {
+    ...base,
+    nivel: nv,
+    pv: { atual: novoPv, total: novoPv, temp: 0 },
+    dadosVida: { faces, total: nv, usados: 0 },
+    ataques,
+    conjurador: base.conjurador
+      ? {
+          ...base.conjurador,
+          slots: novosSlots ?? base.conjurador.slots,
+        }
+      : undefined,
+  };
+}

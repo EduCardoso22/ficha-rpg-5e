@@ -65,3 +65,6 @@ export const compartilharCom = (id: string, email: string) =>
 
 export const removerCompartilhamento = (id: string, email: string) =>
   updateDoc(doc(db, 'fichas', id), { sharedWithEmails: arrayRemove(email) });
+
+export const definirFichaPublica = (id: string, publica: boolean) =>
+  updateDoc(doc(db, 'fichas', id), { publica, updatedAt: Date.now() });

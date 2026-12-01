@@ -24,12 +24,12 @@ import { useTheme } from '@/hooks/use-theme';
 import { Monster5e, listarMonstros, resumoMonstro } from '@/services/5etools';
 import { atualizarCampos } from '@/services/fichas';
 import { atualizarCamposLocal } from '@/services/fichasLocal';
-import { LootMesaItem, estadoSaudeMonstro } from '@/services/mesa';
+import { CategoriaPista, LootMesaItem, estadoSaudeMonstro } from '@/services/mesa';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useDiceStore } from '@/store/useDiceStore';
 import { useFichasListStore } from '@/store/useFichasListStore';
 import { Ficha } from '@/types/ficha';
-import { cdMagia, fmt, iniciativa, intuicaoPassiva, modificador, percepcaoPassiva, uid } from '@/utils/calc';
+import { calcularCa, cdMagia, fmt, iniciativa, intuicaoPassiva, modificador, percepcaoPassiva, uid } from '@/utils/calc';
 
 const DADOS_RAPIDOS = [4, 6, 8, 10, 12, 20, 100];
 
@@ -70,7 +70,7 @@ function EscudoGrupoCard({ ficha }: { ficha: Ficha }) {
 
       <View style={styles.dmStatsGrid}>
         <View style={[styles.dmStatBox, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
-          <Txt mono bold>{ficha.ca}</Txt>
+          <Txt mono bold>{calcularCa(ficha)}</Txt>
           <Label style={{ marginBottom: 0, fontSize: 9 }}>CA</Label>
         </View>
         <View style={[styles.dmStatBox, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
@@ -142,14 +142,23 @@ export default function MesaScreen() {
     adicionarLootNaMesa,
     marcarLootColetado,
     limparLootColetados,
+    adicionarPistaNaMesa,
+    alternarRevelacaoPistaMesa,
+    removerPistaMesa,
     rolarD20,
     rolarFormula,
     setBandejaAberta,
   } = useDiceStore();
 
   const [papelMesa, setPapelMesa] = useState<'jogador' | 'mestre'>('jogador');
-  const [abaMesa, setAbaMesa] = useState<'combate' | 'loot' | 'escudo'>('combate');
+  const [abaMesa, setAbaMesa] = useState<'combate' | 'mural' | 'loot' | 'escudo'>('combate');
   const [inputMesa, setInputMesa] = useState(codigoMesa ?? '');
+
+  // Campos do Mural de Pistas / NPCs / Missoes
+  const [catPista, setCatPista] = useState<CategoriaPista>('pista');
+  const [tituloPista, setTituloPista] = useState('');
+  const [textoPista, setTextoPista] = useState('');
+  const [filtroMural, setFiltroMural] = useState<'todas' | CategoriaPista>('todas');
 
   // Campos de Monstros / Iniciativa (Mestre)
   const [nomeMonstro, setNomeMonstro] = useState('');
@@ -199,7 +208,7 @@ export default function MesaScreen() {
   const salaSemMestre = !!codigoMesa && !!dadosMesa && !mestreUidSala;
   const visaoMestrePermitida = codigoMesa ? souMestreDaSala : true;
   const papelEfetivo: 'jogador' | 'mestre' = visaoMestrePermitida ? papelMesa : 'jogador';
-  const abaEfetiva: 'combate' | 'loot' | 'escudo' =
+  const abaEfetiva: 'combate' | 'mural' | 'loot' | 'escudo' =
     !visaoMestrePermitida && abaMesa === 'escudo' ? 'combate' : abaMesa;
 
   const avisar = (titulo: string, msg: string) => {
@@ -625,17 +634,24 @@ export default function MesaScreen() {
                 icone: 'flash-outline' as const,
               },
               {
+                id: 'mural' as const,
+                label: isDesktop
+                  ? `Mural de Pistas (${(dadosMesa?.pistas ?? []).filter((p) => papelEfetivo === 'mestre' || p.revelada).length})`
+                  : 'Mural',
+                icone: 'document-text-outline' as const,
+              },
+              {
                 id: 'loot' as const,
                 label: isDesktop
                   ? `Baú de Loot (${(dadosMesa?.loot ?? []).filter((l) => !l.coletadoPor).length})`
-                  : `Baú (${(dadosMesa?.loot ?? []).filter((l) => !l.coletadoPor).length})`,
+                  : 'Baú',
                 icone: 'cube-outline' as const,
               },
               ...(visaoMestrePermitida
                 ? [
                     {
                       id: 'escudo' as const,
-                      label: `Escudo (${todasFichasGrupo.length})`,
+                      label: isDesktop ? `Escudo (${todasFichasGrupo.length})` : 'Escudo',
                       icone: 'shield-half-outline' as const,
                     },
                   ]
@@ -648,15 +664,17 @@ export default function MesaScreen() {
                 key={ab.id}
                 onPress={() => setAbaMesa(ab.id)}
                 style={[styles.subTabBtn, ativo && { backgroundColor: t.primary }]}>
-                <Ionicons name={ab.icone} size={14} color={ativo ? t.onPrimary : t.textSecondary} />
+                {isDesktop ? (
+                  <Ionicons name={ab.icone} size={14} color={ativo ? t.onPrimary : t.textSecondary} />
+                ) : null}
                 <Text
                   numberOfLines={1}
                   adjustsFontSizeToFit
-                  minimumFontScale={0.85}
+                  minimumFontScale={0.82}
                   style={{
                     color: ativo ? t.onPrimary : t.textSecondary,
                     fontWeight: '700',
-                    fontSize: 12.5,
+                    fontSize: isDesktop ? 12.5 : 12,
                     flexShrink: 1,
                   }}>
                   {ab.label}
@@ -951,6 +969,254 @@ export default function MesaScreen() {
                     })}
                   </View>
                 )}
+              </Card>
+            </View>
+          </View>
+        ) : null}
+
+        {/* ================= ABA MURAL DE PISTAS, NPCS E MISSOES ================= */}
+        {abaEfetiva === 'mural' ? (
+          <View style={isDesktop ? styles.cols2 : styles.mobileStack}>
+            {papelEfetivo === 'mestre' ? (
+              <View style={isDesktop ? { flex: 1 } : undefined}>
+                <Card>
+                  <SectionTitle>Nova Nota no Mural</SectionTitle>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                    {(
+                      [
+                        { id: 'pista' as const, label: 'Pista' },
+                        { id: 'npc' as const, label: 'NPC' },
+                        { id: 'missao' as const, label: 'Missão' },
+                        { id: 'local' as const, label: 'Local' },
+                      ]
+                    ).map((c) => {
+                      const ativo = catPista === c.id;
+                      return (
+                        <Pressable
+                          key={c.id}
+                          onPress={() => setCatPista(c.id)}
+                          style={[
+                            styles.rolePill,
+                            {
+                              flex: 1,
+                              minWidth: '22%',
+                              justifyContent: 'center',
+                              paddingHorizontal: 8,
+                              borderColor: ativo ? t.primary : t.border,
+                              backgroundColor: ativo ? t.primary : t.backgroundSelected,
+                            },
+                          ]}>
+                          <Text style={{ color: ativo ? t.onPrimary : t.text, fontWeight: '700', fontSize: 12 }}>
+                            {c.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  <View style={{ gap: 8 }}>
+                    <TextInput
+                      value={tituloPista}
+                      onChangeText={setTituloPista}
+                      placeholder="Título (ex.: Diário Rasgado, Barão Alaric...)"
+                      placeholderTextColor={t.textSecondary}
+                      style={inputStyle}
+                    />
+                    <TextInput
+                      value={textoPista}
+                      onChangeText={setTextoPista}
+                      placeholder="Escreva a pista, descrição do NPC ou objetivo da missão..."
+                      placeholderTextColor={t.textSecondary}
+                      multiline
+                      style={[inputStyle, { minHeight: 88, textAlignVertical: 'top' }]}
+                    />
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <Button
+                        title="Salvar Oculta"
+                        icon="eye-off-outline"
+                        variant="ghost"
+                        compact
+                        style={{ flex: 1 }}
+                        disabled={!codigoMesa || !tituloPista.trim()}
+                        onPress={() => {
+                          void adicionarPistaNaMesa({
+                            titulo: tituloPista,
+                            categoria: catPista,
+                            texto: textoPista,
+                            revelada: false,
+                          });
+                          setTituloPista('');
+                          setTextoPista('');
+                        }}
+                      />
+                      <Button
+                        title="Revelar Agora"
+                        icon="eye-outline"
+                        compact
+                        style={{ flex: 1 }}
+                        disabled={!codigoMesa || !tituloPista.trim()}
+                        onPress={() => {
+                          void adicionarPistaNaMesa({
+                            titulo: tituloPista,
+                            categoria: catPista,
+                            texto: textoPista,
+                            revelada: true,
+                          });
+                          setTituloPista('');
+                          setTextoPista('');
+                        }}
+                      />
+                    </View>
+                  </View>
+                </Card>
+              </View>
+            ) : null}
+
+            <View style={isDesktop ? { flex: 1.25 } : undefined}>
+              <Card>
+                <SectionTitle>Mural da Campanha</SectionTitle>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                  {(
+                    [
+                      { id: 'todas' as const, label: 'Todas' },
+                      { id: 'pista' as const, label: 'Pistas' },
+                      { id: 'npc' as const, label: 'NPCs' },
+                      { id: 'missao' as const, label: 'Missões' },
+                      { id: 'local' as const, label: 'Locais' },
+                    ]
+                  ).map((f) => {
+                    const ativo = filtroMural === f.id;
+                    return (
+                      <Pressable
+                        key={f.id}
+                        onPress={() => setFiltroMural(f.id)}
+                        style={[
+                          styles.miniActionPill,
+                          {
+                            borderWidth: 1,
+                            borderColor: ativo ? t.primary : t.border,
+                            backgroundColor: ativo ? t.primary : t.backgroundSelected,
+                          },
+                        ]}>
+                        <Text style={{ color: ativo ? t.onPrimary : t.text, fontSize: 11.5, fontWeight: '700' }}>
+                          {f.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {!codigoMesa ? (
+                  <Txt style={{ color: t.textSecondary }}>
+                    Conecte uma sala para visualizar pistas, NPCs e objetivos revelados pelo Mestre.
+                  </Txt>
+                ) : (() => {
+                    const visiveis = (dadosMesa?.pistas ?? []).filter(
+                      (p) =>
+                        (papelEfetivo === 'mestre' || p.revelada) &&
+                        (filtroMural === 'todas' || p.categoria === filtroMural),
+                    );
+                    if (visiveis.length === 0) {
+                      return (
+                        <Txt style={{ color: t.textSecondary }}>
+                          {papelEfetivo === 'mestre'
+                            ? 'Nenhuma anotação criada no mural desta sala ainda.'
+                            : 'O Mestre ainda não revelou pistas nesta categoria.'}
+                        </Txt>
+                      );
+                    }
+                    const rotuloCat: Record<CategoriaPista, string> = {
+                      pista: 'PISTA',
+                      npc: 'NPC',
+                      missao: 'MISSÃO',
+                      local: 'LOCAL',
+                    };
+                    return (
+                      <View style={{ gap: 10 }}>
+                        {visiveis.map((p) => (
+                          <View
+                            key={p.id}
+                            style={[
+                              styles.combatRow,
+                              {
+                                borderColor: p.revelada ? t.border : t.primary,
+                                backgroundColor: p.revelada ? t.input : t.backgroundSelected,
+                              },
+                            ]}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <View style={[styles.tagPill, { backgroundColor: t.backgroundElement }]}>
+                                  <Text style={{ color: t.primary, fontSize: 10.5, fontWeight: '800' }}>
+                                    {rotuloCat[p.categoria]}
+                                  </Text>
+                                </View>
+                                {papelEfetivo === 'mestre' ? (
+                                  <View
+                                    style={[
+                                      styles.tagPill,
+                                      { backgroundColor: p.revelada ? 'rgba(16,185,129,0.16)' : 'rgba(129,140,248,0.18)' },
+                                    ]}>
+                                    <Text
+                                      style={{
+                                        color: p.revelada ? t.success : t.primary,
+                                        fontSize: 10.5,
+                                        fontWeight: '800',
+                                      }}>
+                                      {p.revelada ? 'Revelada ao Grupo' : 'Oculta (só Mestre)'}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+
+                              {papelEfetivo === 'mestre' ? (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                  <Pressable
+                                    onPress={() => void alternarRevelacaoPistaMesa(p.id)}
+                                    style={[
+                                      styles.miniActionPill,
+                                      {
+                                        backgroundColor: p.revelada ? t.backgroundElement : t.primary,
+                                        borderWidth: 1,
+                                        borderColor: p.revelada ? t.border : t.primary,
+                                      },
+                                    ]}>
+                                    <Ionicons
+                                      name={p.revelada ? 'eye-off-outline' : 'eye-outline'}
+                                      size={13}
+                                      color={p.revelada ? t.textSecondary : t.onPrimary}
+                                    />
+                                    <Text
+                                      style={{
+                                        color: p.revelada ? t.textSecondary : t.onPrimary,
+                                        fontSize: 11,
+                                        fontWeight: '800',
+                                      }}>
+                                      {p.revelada ? 'Ocultar' : 'Revelar'}
+                                    </Text>
+                                  </Pressable>
+                                  <IconButton
+                                    name="trash-outline"
+                                    size={18}
+                                    color={t.danger}
+                                    onPress={() => void removerPistaMesa(p.id)}
+                                  />
+                                </View>
+                              ) : null}
+                            </View>
+
+                            <Txt serif bold style={{ fontSize: 16, marginTop: 6 }}>
+                              {p.titulo}
+                            </Txt>
+                            {p.texto ? (
+                              <Txt style={{ fontSize: 13.5, lineHeight: 20, color: t.textSecondary, marginTop: 3 }}>
+                                {p.texto}
+                              </Txt>
+                            ) : null}
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })()}
               </Card>
             </View>
           </View>

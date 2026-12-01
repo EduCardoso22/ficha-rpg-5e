@@ -31,6 +31,7 @@ import {
   MaxDesktopWidth,
 } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { baixarCompendioOffline, lerStatusCompendioOffline } from '@/services/5etools';
 import { excluirContaCompleta, traduzErroAuth } from '@/services/auth';
 import { compartilharCom } from '@/services/fichas';
 import {
@@ -131,6 +132,34 @@ export default function PerfilScreen() {
   const [precisaSenha, setPrecisaSenha] = useState(false);
   const [excluindoConta, setExcluindoConta] = useState(false);
   const [erroExcluir, setErroExcluir] = useState<string | null>(null);
+
+  // Modo Offline (cache completo do Compendio 5etools)
+  const [offlineTs, setOfflineTs] = useState<number | null>(null);
+  const [baixandoOffline, setBaixandoOffline] = useState(false);
+  const [progressoOffline, setProgressoOffline] = useState('');
+
+  useEffect(() => {
+    void lerStatusCompendioOffline().then(setOfflineTs);
+  }, []);
+
+  const iniciarDownloadOffline = async () => {
+    if (baixandoOffline) return;
+    setBaixandoOffline(true);
+    setProgressoOffline('Preparando download...');
+    try {
+      const ts = await baixarCompendioOffline((atual, total, rotulo) => {
+        setProgressoOffline(`Baixando ${rotulo} (${atual}/${total})...`);
+      });
+      setOfflineTs(ts);
+      setProgressoOffline('');
+      mostrarAviso('Modo Offline Pronto', 'Todo o Compêndio 5etools foi salvo neste aparelho para uso sem internet.');
+    } catch (e) {
+      setProgressoOffline('');
+      mostrarAviso('Erro no download offline', (e as Error).message);
+    } finally {
+      setBaixandoOffline(false);
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -692,6 +721,42 @@ export default function PerfilScreen() {
             </View>
           </Card>
         </TutorialTarget>
+
+        {/* CARD DE MODO OFFLINE */}
+        <Card>
+          <SectionTitle
+            right={
+              offlineTs ? (
+                <Text style={{ color: t.success, fontSize: 11.5, fontWeight: '800' }}>Salvo no aparelho</Text>
+              ) : undefined
+            }>
+            Modo Offline
+          </SectionTitle>
+          <Txt style={{ color: t.textSecondary, fontSize: 13, marginBottom: 10 }}>
+            Suas fichas já abrem sem internet automaticamente. Baixe também os livros do Compêndio (Magias, Raças, Classes, Itens, Talentos e Bestiário) para criar personagens e consultar regras totalmente offline.
+          </Txt>
+          {offlineTs && !baixandoOffline ? (
+            <Label style={{ color: t.primary, marginBottom: 8 }}>
+              Última sincronização: {new Date(offlineTs).toLocaleDateString('pt-BR')}
+            </Label>
+          ) : null}
+          {progressoOffline ? (
+            <Label style={{ color: t.primary, marginBottom: 8 }}>{progressoOffline}</Label>
+          ) : null}
+          <Button
+            title={
+              baixandoOffline
+                ? 'Baixando pacotes...'
+                : offlineTs
+                  ? 'Atualizar Dados Offline'
+                  : 'Baixar Compêndio para Uso Offline'
+            }
+            icon="cloud-download-outline"
+            variant={offlineTs ? 'ghost' : 'primary'}
+            disabled={baixandoOffline}
+            onPress={() => void iniciarDownloadOffline()}
+          />
+        </Card>
 
         <TutorialTarget id="perfil-ajuda">
           <Card>

@@ -2,8 +2,16 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /fichas/{fichaId} {
-      // Dono: leitura e escrita. Mestre (e-mail em sharedWithEmails): somente leitura.
-      allow read: if request.auth != null && (
+      // Leitura individual por link direto (/ver/[id]) quando publica == true;
+      // listagem (queries) continua restrita ao dono e e-mails compartilhados.
+      allow get: if resource.data.get('publica', false) == true || (
+        request.auth != null && (
+          resource.data.ownerId == request.auth.uid ||
+          (request.auth.token.email != null &&
+           request.auth.token.email.lower() in resource.data.sharedWithEmails)
+        )
+      );
+      allow list: if request.auth != null && (
         resource.data.ownerId == request.auth.uid ||
         (request.auth.token.email != null &&
          request.auth.token.email.lower() in resource.data.sharedWithEmails)

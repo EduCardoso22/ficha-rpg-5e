@@ -5,11 +5,13 @@ import { create } from 'zustand';
 import {
   atualizarIniciativasMesa,
   atualizarLootMesa,
+  atualizarPistasMesa,
   DadosMesa,
   definirMestreMesa,
   IniciativaItem,
   LootMesaItem,
   ouvirMesa,
+  PistaMesaItem,
   registrarRolagemNaMesa,
 } from '@/services/mesa';
 import { dispararEfeitoDado } from '@/utils/efeitosDados';
@@ -67,6 +69,9 @@ interface DiceState {
   adicionarLootNaMesa: (novo: Omit<LootMesaItem, 'id' | 'criadoEm'>) => Promise<void>;
   marcarLootColetado: (lootId: string, personagemNome: string) => Promise<void>;
   limparLootColetados: () => Promise<void>;
+  adicionarPistaNaMesa: (nova: Omit<PistaMesaItem, 'id' | 'criadoEm'>) => Promise<void>;
+  alternarRevelacaoPistaMesa: (pistaId: string) => Promise<void>;
+  removerPistaMesa: (pistaId: string) => Promise<void>;
   rolarD20: (
     titulo: string,
     bonus: number,
@@ -253,6 +258,35 @@ export const useDiceStore = create<DiceState>((set, get) => {
       if (!codigoMesa || !dadosMesa) return;
       const lista = (dadosMesa.loot ?? []).filter((l) => !l.coletadoPor);
       await atualizarLootMesa(codigoMesa, lista);
+    },
+
+    adicionarPistaNaMesa: async (nova) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa || !nova.titulo.trim()) return;
+      const item: PistaMesaItem = {
+        ...nova,
+        titulo: nova.titulo.trim(),
+        texto: nova.texto.trim(),
+        id: Math.random().toString(36).slice(2, 9),
+        criadoEm: Date.now(),
+      };
+      await atualizarPistasMesa(codigoMesa, [item, ...(dadosMesa.pistas ?? [])]);
+    },
+
+    alternarRevelacaoPistaMesa: async (pistaId) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa) return;
+      const novas = (dadosMesa.pistas ?? []).map((p) =>
+        p.id === pistaId ? { ...p, revelada: !p.revelada } : p,
+      );
+      await atualizarPistasMesa(codigoMesa, novas);
+    },
+
+    removerPistaMesa: async (pistaId) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa) return;
+      const novas = (dadosMesa.pistas ?? []).filter((p) => p.id !== pistaId);
+      await atualizarPistasMesa(codigoMesa, novas);
     },
 
     rolarD20: (titulo, bonus, modo = 'normal', opcoes) => {

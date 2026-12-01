@@ -39,6 +39,8 @@ import {
   listarMonstros,
   listarRacas,
   listarTalentos,
+  baixarCompendioOffline,
+  lerStatusCompendioOffline,
   resumoMonstro,
   textoBonusRacial,
 } from '@/services/5etools';
@@ -179,8 +181,14 @@ export default function CompendioScreen() {
   const [monstros, setMonstros] = useState<Monster5e[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
+  const [offlineSalvo, setOfflineSalvo] = useState(false);
+  const [baixandoOffline, setBaixandoOffline] = useState<string | null>(null);
 
   const podeAdicionarNaFicha = useFichaStore((s) => !!s.ficha && !s.readOnly);
+
+  useEffect(() => {
+    void lerStatusCompendioOffline().then((ts) => setOfflineSalvo(!!ts));
+  }, []);
 
   useEffect(() => {
     let vivo = true;
@@ -288,8 +296,13 @@ export default function CompendioScreen() {
     const f = useFichaStore.getState().ficha;
     if (!f) return;
     if (aba === 'itens') {
+      const it = item as Item5e;
+      const pesoKg = it.weight ? Math.round(it.weight * 0.4536 * 10) / 10 : undefined;
       const lista = f.itensEquipamento ?? [];
-      setField('itensEquipamento', [...lista, { id: uid(), nome: item.name, qtd: '1', descricao: detalhe }]);
+      setField('itensEquipamento', [
+        ...lista,
+        { id: uid(), nome: item.name, qtd: '1', peso: pesoKg, descricao: detalhe },
+      ]);
       avisar('Adicionado', `${item.name} foi adicionado aos Equipamentos de ${f.titulo}.`);
     } else if (aba === 'talentos') {
       const lista = f.caracteristicas ?? [];
@@ -488,22 +501,50 @@ export default function CompendioScreen() {
             </View>
           ) : null}
 
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Label style={{ marginBottom: 0 }}>{filtrados.length} resultados</Label>
-            {qtdFiltrosAtivos > 0 ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <Label style={{ marginBottom: 0 }}>
+              {aba === 'guias' ? `${GUIAS_EXTERNOS.length} guias` : `${filtrados.length} resultados`}
+            </Label>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              {qtdFiltrosAtivos > 0 ? (
+                <Pressable
+                  onPress={() => {
+                    setFonte(null);
+                    setFiltroDesloc(null);
+                    setFiltroHd(null);
+                    setFiltroConj(null);
+                    setFiltroRaridade(null);
+                  }}>
+                  <Txt bold style={{ fontSize: 11, color: t.primary }}>
+                    Limpar filtros
+                  </Txt>
+                </Pressable>
+              ) : null}
               <Pressable
-                onPress={() => {
-                  setFonte(null);
-                  setFiltroDesloc(null);
-                  setFiltroHd(null);
-                  setFiltroConj(null);
-                  setFiltroRaridade(null);
-                }}>
-                <Txt bold style={{ fontSize: 11, color: t.primary }}>
-                  Limpar filtros
-                </Txt>
+                disabled={!!baixandoOffline}
+                onPress={async () => {
+                  setBaixandoOffline('0/7');
+                  try {
+                    await baixarCompendioOffline((at, tot) => setBaixandoOffline(`${at}/${tot}`));
+                    setOfflineSalvo(true);
+                    avisar('Modo Offline', 'Todos os livros do Compêndio foram salvos para consulta sem internet.');
+                  } catch (e) {
+                    avisar('Falha no download', (e as Error).message);
+                  } finally {
+                    setBaixandoOffline(null);
+                  }
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Ionicons
+                  name={offlineSalvo ? 'checkmark-circle' : 'cloud-download-outline'}
+                  size={14}
+                  color={offlineSalvo ? t.success : t.primary}
+                />
+                <Text style={{ fontSize: 11, fontWeight: '700', color: offlineSalvo ? t.success : t.primary }}>
+                  {baixandoOffline ? `Baixando (${baixandoOffline})` : offlineSalvo ? 'Offline pronto' : 'Salvar offline'}
+                </Text>
               </Pressable>
-            ) : null}
+            </View>
           </View>
         </View>
 

@@ -65,7 +65,7 @@ import {
   Proficiencia,
   RecursoClasse,
 } from '@/types/ficha';
-import { bonusComProf, bonusProficiencia, clamp, fmt, modificador, toInt, uid } from '@/utils/calc';
+import { bonusComProf, bonusProficiencia, calcularPesoTotalKg, clamp, fmt, modificador, toInt, uid } from '@/utils/calc';
 
 // ---------- Cabeçalho de identidade + Mini-Avatar + Level Up ----------
 function Identidade() {
@@ -866,6 +866,10 @@ function EquipamentosCard() {
   const sintonizados = itens.filter((i) => i.sintonizado).length;
   const capKg = Math.round((attrs?.for ?? 10) * 7.5);
   const capLb = (attrs?.for ?? 10) * 15;
+  const pesoAtualKg = calcularPesoTotalKg(itens);
+  const razaoPeso = capKg > 0 ? pesoAtualKg / capKg : 0;
+  const sobrecarregado = pesoAtualKg > capKg;
+  const corPeso = sobrecarregado ? t.danger : razaoPeso >= 0.67 ? '#38BDF8' : t.success;
 
   const set = (arr: ItemEquipamento[]) => setField('itensEquipamento', arr);
   const adicionar = () => {
@@ -916,16 +920,33 @@ function EquipamentosCard() {
         Equipamento
       </SectionTitle>
 
-      <View style={[styles.row, { justifyContent: 'space-between', marginBottom: 8 }]}>
+      <View style={[styles.row, { justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 6 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Ionicons name="sparkles-outline" size={13} color={t.primary} />
           <Label style={{ marginBottom: 0 }}>
             Sintonizados: {sintonizados}/3
           </Label>
         </View>
-        <Label style={{ marginBottom: 0 }}>
-          Carga Máx: {capKg} kg ({capLb} lb)
+        <Label style={{ marginBottom: 0, color: corPeso }}>
+          Peso: {pesoAtualKg} / {capKg} kg ({capLb} lb)
         </Label>
+      </View>
+
+      <View style={{ marginBottom: 10, gap: 4 }}>
+        <View style={{ height: 7, borderRadius: 999, backgroundColor: t.backgroundSelected, overflow: 'hidden' }}>
+          <View
+            style={{
+              width: `${Math.min(100, razaoPeso * 100)}%`,
+              height: '100%',
+              backgroundColor: corPeso,
+            }}
+          />
+        </View>
+        {sobrecarregado ? (
+          <Text style={{ color: t.danger, fontSize: 11.5, fontWeight: '700' }}>
+            Sobrecarga ativa: peso acima da capacidade máxima de Força ({capKg} kg).
+          </Text>
+        ) : null}
       </View>
 
       {itens.length === 0 ? (
@@ -957,7 +978,10 @@ function EquipamentosCard() {
               )}
             </View>
             <View style={[styles.row, { marginTop: 6, flexWrap: 'wrap', gap: 6 }]}>
-              <Label style={{ marginBottom: 0, marginRight: 4 }}>Qtd: x{item.qtd || '1'}</Label>
+              <Label style={{ marginBottom: 0, marginRight: 4 }}>
+                Qtd: x{item.qtd || '1'}
+                {item.peso ? ` · ${item.peso} kg` : ''}
+              </Label>
               <Pressable
                 disabled={ro}
                 onPress={() => edita(item.id, { equipado: !item.equipado })}
@@ -1014,7 +1038,7 @@ function EquipamentosCard() {
                     onChangeText={(v) => edita(item.id, { nome: v })}
                     placeholder="Nome do equipamento"
                     placeholderTextColor={t.textSecondary}
-                    style={[styles.originInput, { flex: 1, borderColor: t.border, backgroundColor: t.input, color: t.text }]}
+                    style={[styles.originInput, { flex: 1, minWidth: 0, borderColor: t.border, backgroundColor: t.input, color: t.text }]}
                   />
                   <TextInput
                     value={item.qtd ?? '1'}
@@ -1023,6 +1047,19 @@ function EquipamentosCard() {
                     placeholder="Qtd"
                     placeholderTextColor={t.textSecondary}
                     style={[styles.qtdInput, { borderColor: t.border, backgroundColor: t.input, color: t.text }]}
+                  />
+                  <TextInput
+                    value={item.peso !== undefined ? String(item.peso) : ''}
+                    editable={!ro}
+                    keyboardType="decimal-pad"
+                    onChangeText={(v) => {
+                      const limpo = v.replace(',', '.');
+                      const num = parseFloat(limpo);
+                      edita(item.id, { peso: v.trim() === '' || Number.isNaN(num) ? undefined : num });
+                    }}
+                    placeholder="kg"
+                    placeholderTextColor={t.textSecondary}
+                    style={[styles.qtdInput, { width: 58, borderColor: t.border, backgroundColor: t.input, color: t.text }]}
                   />
                 </View>
                 <TextInput

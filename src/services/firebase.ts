@@ -2,7 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 // @ts-expect-error getReactNativePersistence only exists in the react-native bundle (Metro resolves it at runtime)
 import { Auth, getAuth, getReactNativePersistence, initializeAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import {
+  Firestore,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore';
 import { Platform } from 'react-native';
 
 // Preencha no arquivo .env.local (veja .env.example)
@@ -29,5 +35,18 @@ function createAuth(): Auth {
   }
 }
 
+function createDb(): Firestore {
+  if (Platform.OS === 'web') {
+    try {
+      return initializeFirestore(app, {
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      });
+    } catch {
+      return getFirestore(app);
+    }
+  }
+  return getFirestore(app);
+}
+
 export const auth = createAuth();
-export const db = getFirestore(app);
+export const db = createDb();

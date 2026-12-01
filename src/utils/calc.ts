@@ -1,4 +1,4 @@
-import { AtributoKey, Ficha, PERICIAS, Slot } from '@/types/ficha';
+import { ArmaduraConfig, AtributoKey, Ficha, ItemEquipamento, PERICIAS, Slot } from '@/types/ficha';
 
 export const modificador = (valor: number) => Math.floor((valor - 10) / 2);
 export const bonusProficiencia = (nivel: number) => 2 + Math.floor((Math.max(1, nivel) - 1) / 4);
@@ -21,6 +21,54 @@ export function bonusSalvaguarda(f: Ficha, a: AtributoKey) {
 export const percepcaoPassiva = (f: Ficha) => 10 + bonusPericia(f, 'percepcao');
 export const intuicaoPassiva = (f: Ficha) => 10 + bonusPericia(f, 'intuicao');
 export const iniciativa = (f: Ficha) => modificador(f.atributos.des) + f.iniciativaExtra;
+
+/** Calcula a Classe de Armadura automaticamente conforme armaduraConfig, ou usa o valor manual. */
+export function calcularCa(params: {
+  ca: number;
+  atributos: Record<AtributoKey, number>;
+  armaduraConfig?: ArmaduraConfig;
+}): number {
+  const cfg = params.armaduraConfig;
+  if (!cfg || cfg.modo === 'manual') return params.ca;
+
+  const modDes = modificador(params.atributos?.des ?? 10);
+  const modCon = modificador(params.atributos?.con ?? 10);
+  const modSab = modificador(params.atributos?.sab ?? 10);
+  const bonusEscudo = cfg.escudo && cfg.modo !== 'monge' ? 2 : 0;
+  const extra = cfg.bonusExtra || 0;
+
+  switch (cfg.modo) {
+    case 'sem_armadura':
+      return 10 + modDes + bonusEscudo + extra;
+    case 'armadura_arcana':
+      return 13 + modDes + bonusEscudo + extra;
+    case 'barbaro':
+      return 10 + modDes + modCon + bonusEscudo + extra;
+    case 'monge':
+      return 10 + modDes + modSab + extra;
+    case 'leve':
+      return (cfg.baseArmadura || 11) + modDes + bonusEscudo + extra;
+    case 'media':
+      return (cfg.baseArmadura || 14) + Math.min(2, modDes) + bonusEscudo + extra;
+    case 'pesada':
+      return (cfg.baseArmadura || 16) + bonusEscudo + extra;
+    default:
+      return params.ca;
+  }
+}
+
+/** Soma o peso total carregado em kg considerando a quantidade de cada item. */
+export function calcularPesoTotalKg(itens?: ItemEquipamento[]): number {
+  if (!itens || itens.length === 0) return 0;
+  const soma = itens.reduce((acc, item) => {
+    const pesoUnit = Number(item.peso) || 0;
+    if (pesoUnit <= 0) return acc;
+    const qtdNum = parseFloat(String(item.qtd ?? '1').replace(',', '.'));
+    const qtd = Number.isNaN(qtdNum) || qtdNum <= 0 ? 1 : qtdNum;
+    return acc + pesoUnit * qtd;
+  }, 0);
+  return Math.round(soma * 10) / 10;
+}
 
 export function cdMagia(f: Ficha) {
   const h = f.conjurador.habilidade;

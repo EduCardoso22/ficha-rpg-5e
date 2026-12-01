@@ -7,6 +7,7 @@ import { Ficha } from '@/types/ficha';
 import { DadosCriacao, montarFicha } from '@/utils/montarFicha';
 
 import { LOCAL_GUEST_UID } from './useAuthStore';
+import { useFichasListStore } from './useFichasListStore';
 
 const FLUSH_MS = 350;
 
@@ -82,16 +83,33 @@ export const useFichaStore = create<FichaState>((set, get) => {
         return;
       }
 
+      const { minhas, compartilhadas } = useFichasListStore.getState();
+      const preCarregada = [...minhas, ...compartilhadas].find((x) => x.id === id) ?? null;
+      if (preCarregada) {
+        set({
+          ficha: preCarregada,
+          readOnly: preCarregada.ownerId !== uid,
+          loading: false,
+          error: null,
+        });
+      }
+
       unsub = ouvirFicha(
         id,
         (remota) => {
-          if (!remota) return set({ ficha: null, loading: false, error: 'Ficha não encontrada.' });
+          if (!remota) {
+            if (get().ficha) return;
+            return set({ ficha: null, loading: false, error: 'Ficha não encontrada.' });
+          }
           // Reaplica edições locais ainda não enviadas, para o listener não "piscar" valores antigos
           let merged = remota;
           for (const [p, v] of Object.entries(pending)) merged = setPath(merged, p, v);
           set({ ficha: merged, readOnly: remota.ownerId !== uid, loading: false, error: null });
         },
-        (e) => set({ loading: false, error: e.message }),
+        (e) => {
+          if (get().ficha) set({ loading: false });
+          else set({ loading: false, error: e.message });
+        },
       );
     },
 

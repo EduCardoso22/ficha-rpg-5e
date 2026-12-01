@@ -9,7 +9,7 @@ import {
 } from '@/services/5etools';
 import { ATRIBUTOS, AtributoKey, Ficha, novaFicha } from '@/types/ficha';
 
-import { calcularSlotsPorClasseNivel, modificador, uid } from './calc';
+import { calcularSlotsPorClasseNivel, clamp, modificador, uid } from './calc';
 
 const MAPA_ATRIBUTO: Record<string, AtributoKey> = {
   str: 'for',
@@ -25,6 +25,7 @@ export const atributoDe5etools = (k?: string): AtributoKey | '' => (k ? (MAPA_AT
 export interface DadosCriacao {
   nomePersonagem: string;
   nomeJogador: string;
+  nivel?: number;
   raca: Race5e | null;
   classe: Class5e | null;
   subclasse?: Subclass5e | null;
@@ -54,9 +55,14 @@ export function montarFicha(userId: string, email: string, d: DadosCriacao): Omi
     }
   }
 
+  const nivelInicial = clamp(d.nivel ?? 1, 1, 20);
   const faces = d.classe?.hd?.faces ?? d.facesCustom ?? 8;
-  const pvInicial = Math.max(1, faces + modificador(attrs.con));
+  const modCon = modificador(attrs.con);
+  const pvNv1 = Math.max(1, faces + modCon);
+  const pvPorNivelExtra = Math.max(1, Math.floor(faces / 2) + 1 + modCon);
+  const pvInicial = pvNv1 + (nivelInicial - 1) * pvPorNivelExtra;
 
+  f.nivel = nivelInicial;
   f.jogador = d.nomeJogador.trim();
   f.raca = d.racaCustom?.trim() || d.raca?.name || '';
   f.classe = d.classeCustom?.trim() || d.classe?.name || '';
@@ -65,7 +71,7 @@ export function montarFicha(userId: string, email: string, d: DadosCriacao): Omi
   f.atributos = attrs;
   f.ca = 10 + modificador(attrs.des);
   f.deslocamento = d.raca ? deslocamentoEmMetros(d.raca) : 9;
-  f.dadosVida = { faces, total: 1, usados: 0 };
+  f.dadosVida = { faces, total: nivelInicial, usados: 0 };
   f.pv = { atual: pvInicial, total: pvInicial, temp: 0 };
 
   for (const p of d.classe?.proficiency ?? []) {

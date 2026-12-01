@@ -157,12 +157,31 @@ export interface Lore {
   tesouro: string;
 }
 
+export type ArmaduraModo =
+  | 'manual'
+  | 'sem_armadura'
+  | 'leve'
+  | 'media'
+  | 'pesada'
+  | 'barbaro'
+  | 'monge'
+  | 'armadura_arcana';
+
+export interface ArmaduraConfig {
+  modo: ArmaduraModo;
+  baseArmadura: number;
+  escudo: boolean;
+  bonusExtra: number;
+}
+
 export interface Ficha {
   id: string;
   ownerId: string;
   ownerEmail: string;
   /** e-mails (minúsculos) com acesso de LEITURA, ex.: o mestre */
   sharedWithEmails: string[];
+  /** se ativo, permite leitura publica via link /ver/[id] */
+  publica?: boolean;
   /** duplicado do lore.nome para listagens */
   titulo: string;
   jogador?: string;
@@ -174,6 +193,7 @@ export interface Ficha {
   nivel: number;
   atributos: Record<AtributoKey, number>;
   ca: number;
+  armaduraConfig?: ArmaduraConfig;
   iniciativaExtra: number;
   deslocamento: number;
   pv: { atual: number; total: number; temp: number };

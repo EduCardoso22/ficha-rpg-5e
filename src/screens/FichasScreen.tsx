@@ -36,8 +36,9 @@ import {
   useFichasListStore,
 } from '@/store/useFichasListStore';
 import { Ficha } from '@/types/ficha';
-import { fmt, iniciativa, percepcaoPassiva } from '@/utils/calc';
-import { TEMPLATES_ONESHOT, TemplateOneShot } from '@/utils/templatesOneShot';
+import { listarHabilidadesClasseESubclasse } from '@/services/5etools';
+import { calcularCa, fmt, iniciativa, percepcaoPassiva, uid } from '@/utils/calc';
+import { TEMPLATES_ONESHOT, TemplateOneShot, escalonarTemplateOneShot } from '@/utils/templatesOneShot';
 
 function FichaCard({
   ficha,
@@ -104,7 +105,7 @@ function FichaCard({
         <View style={styles.tacticalGrid}>
           <View style={[styles.tacticalBox, { backgroundColor: t.backgroundSelected }]}>
             <Text style={{ color: t.textSecondary, fontSize: 11 }}>CA</Text>
-            <Txt mono bold style={{ fontSize: 15 }}>{ficha.ca}</Txt>
+            <Txt mono bold style={{ fontSize: 15 }}>{calcularCa(ficha)}</Txt>
           </View>
           <View style={[styles.tacticalBox, { backgroundColor: t.backgroundSelected }]}>
             <Text style={{ color: t.textSecondary, fontSize: 11 }}>Inic.</Text>
@@ -178,6 +179,7 @@ export default function FichasScreen() {
   // Modal de Personagens Prontos (One-Shot) e Acervo da Comunidade
   const [acervoAberto, setAcervoAberto] = useState(false);
   const [abaAcervo, setAbaAcervo] = useState<'oneshot' | 'comunidade'>('oneshot');
+  const [nivelOneShot, setNivelOneShot] = useState(1);
   const [buscaAcervo, setBuscaAcervo] = useState('');
   const [listaComunidade, setListaComunidade] = useState<AcervoPersonagem[]>([]);
   const [carregandoAcervo, setCarregandoAcervo] = useState(false);
@@ -232,7 +234,23 @@ export default function FichasScreen() {
   const clonarTemplateOneShot = async (tpl: TemplateOneShot) => {
     setClonandoId(tpl.id);
     try {
-      const novoId = await importarJson(user.uid, user.email ?? '', JSON.stringify(tpl.ficha));
+      const escalonada = escalonarTemplateOneShot(tpl.ficha, nivelOneShot);
+      if (nivelOneShot > 1 && escalonada.classe) {
+        const extras = await listarHabilidadesClasseESubclasse({
+          className: escalonada.classe,
+          subclassName: escalonada.subclasse,
+          nivel: nivelOneShot,
+          incluirAnteriores: true,
+        }).catch(() => []);
+        if (extras.length > 0) {
+          const atuais = escalonada.caracteristicas ?? [];
+          const novos = extras
+            .filter((h) => !atuais.some((a) => a.nome.toLowerCase() === h.nome.toLowerCase()))
+            .map((h) => ({ id: uid(), ...h }));
+          escalonada.caracteristicas = [...atuais, ...novos];
+        }
+      }
+      const novoId = await importarJson(user.uid, user.email ?? '', JSON.stringify(escalonada));
       setAcervoAberto(false);
       router.push({ pathname: '/ficha/[id]', params: { id: novoId } });
     } catch (e) {
@@ -598,6 +616,31 @@ export default function FichasScreen() {
               placeholderTextColor={t.textSecondary}
               style={[styles.searchInput, { borderColor: t.border, backgroundColor: t.input, color: t.text }]}
             />
+
+            {abaAcervo === 'oneshot' ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <Label style={{ marginBottom: 0 }}>Nível:</Label>
+                {[1, 3, 5, 8, 10].map((nv) => {
+                  const ativo = nivelOneShot === nv;
+                  return (
+                    <Pressable
+                      key={nv}
+                      onPress={() => setNivelOneShot(nv)}
+                      style={[
+                        styles.publishChip,
+                        {
+                          borderColor: ativo ? t.primary : t.border,
+                          backgroundColor: ativo ? t.primary : t.backgroundSelected,
+                        },
+                      ]}>
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: ativo ? t.onPrimary : t.text }}>
+                        Nv {nv}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
 
             <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 6 }}>
               {abaAcervo === 'oneshot' ? (
