@@ -58,6 +58,7 @@ interface DiceState {
   conectarMesa: (codigo: string, mestreInicial?: { uid: string; nome: string } | null) => void;
   definirMestreSala: (mestre: { uid: string; nome: string } | null) => Promise<void>;
   desconectarMesa: () => void;
+  limparSessaoDados: () => void;
   adicionarIniciativaManual: (
     nome: string,
     valor: number,
@@ -182,6 +183,21 @@ export const useDiceStore = create<DiceState>((set, get) => {
       set({ codigoMesa: null, dadosMesa: null, rolagemOculta: false });
     },
 
+    limparSessaoDados: () => {
+      unsubMesa?.();
+      unsubMesa = null;
+      set({
+        ultima: null,
+        historico: [],
+        bandejaAberta: false,
+        alertaConcentracao: null,
+        rolagemOculta: false,
+        fichaAtivaMesaId: null,
+        codigoMesa: null,
+        dadosMesa: null,
+      });
+    },
+
     adicionarIniciativaManual: async (nome, valor, opcoesMonstro) => {
       const { codigoMesa, dadosMesa } = get();
       if (!codigoMesa || !dadosMesa || !nome.trim()) return;
@@ -190,16 +206,16 @@ export const useDiceStore = create<DiceState>((set, get) => {
         id: Math.random().toString(36).slice(2, 9),
         nome: nome.trim(),
         valor,
-        ehMonstro: opcoesMonstro?.ehMonstro,
-        pvTotal,
-        pvAtual: pvTotal,
-        ca: opcoesMonstro?.ca,
+        ...(opcoesMonstro?.ehMonstro ? { ehMonstro: true } : {}),
+        ...(pvTotal !== undefined ? { pvTotal, pvAtual: pvTotal } : {}),
+        ...(opcoesMonstro?.ca !== undefined ? { ca: opcoesMonstro.ca } : {}),
       };
-      await atualizarIniciativasMesa(
-        codigoMesa,
-        [...dadosMesa.iniciativas, novo],
-        dadosMesa.turnoIdx,
-      );
+      const idAtivo = dadosMesa.iniciativas[dadosMesa.turnoIdx]?.id;
+      const ordenadas = [...dadosMesa.iniciativas, novo].sort((a, b) => b.valor - a.valor);
+      const novoTurno = idAtivo
+        ? Math.max(0, ordenadas.findIndex((i) => i.id === idAtivo))
+        : dadosMesa.turnoIdx;
+      await atualizarIniciativasMesa(codigoMesa, ordenadas, novoTurno);
     },
 
     alterarPvIniciativaMesa: async (id, delta) => {
@@ -217,8 +233,17 @@ export const useDiceStore = create<DiceState>((set, get) => {
     removerIniciativaMesa: async (id) => {
       const { codigoMesa, dadosMesa } = get();
       if (!codigoMesa || !dadosMesa) return;
+      const idxRemovido = dadosMesa.iniciativas.findIndex((i) => i.id === id);
       const novas = dadosMesa.iniciativas.filter((i) => i.id !== id);
-      await atualizarIniciativasMesa(codigoMesa, novas, dadosMesa.turnoIdx);
+      let novoTurno = dadosMesa.turnoIdx;
+      if (novas.length === 0) {
+        novoTurno = 0;
+      } else if (idxRemovido >= 0 && idxRemovido < dadosMesa.turnoIdx) {
+        novoTurno = Math.max(0, dadosMesa.turnoIdx - 1);
+      } else if (novoTurno >= novas.length) {
+        novoTurno = 0;
+      }
+      await atualizarIniciativasMesa(codigoMesa, novas, novoTurno);
     },
 
     avancarTurnoMesa: async () => {

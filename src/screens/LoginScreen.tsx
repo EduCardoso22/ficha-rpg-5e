@@ -56,11 +56,7 @@ export default function LoginScreen() {
     try {
       await (cadastro ? signUp(email, senha) : signIn(email, senha));
     } catch (e) {
-      const code = (e as { code?: string })?.code ?? '';
-      const textoErro =
-        code === 'auth/user-not-found' || code === 'auth/invalid-credential'
-          ? 'E-mail não cadastrado na plataforma.'
-          : traduzErroAuth(e);
+      const textoErro = traduzErroAuth(e);
       setMsg(textoErro);
       if (Platform.OS !== 'web') {
         Alert.alert('Erro de Autenticação', textoErro);

@@ -252,7 +252,13 @@ export default function VerFichaPublicaScreen() {
               </Text>
             </View>
             <View style={{ height: 8, borderRadius: 999, backgroundColor: t.backgroundSelected, overflow: 'hidden' }}>
-              <View style={{ width: `${Math.min(100, razaoPv * 100)}%`, height: '100%', backgroundColor: corPv }} />
+              <View
+                style={{
+                  width: `${Math.max(0, Math.min(100, razaoPv * 100))}%`,
+                  height: '100%',
+                  backgroundColor: corPv,
+                }}
+              />
             </View>
           </View>
 

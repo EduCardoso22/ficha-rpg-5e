@@ -39,7 +39,7 @@ export function UserMenuButton() {
 
   const navegar = (path: '/(tabs)' | '/(tabs)/mesa' | '/(tabs)/compendio' | '/(tabs)/perfil') => {
     setAberto(false);
-    router.push(path);
+    router.navigate(path);
   };
 
   return (

@@ -14,6 +14,8 @@ import {
   where,
 } from 'firebase/firestore';
 
+import { LOCAL_GUEST_UID } from '@/store/useAuthStore';
+
 import { db } from './firebase';
 
 export type PapelMesa = 'jogador' | 'mestre' | 'ambos';
@@ -153,6 +155,7 @@ export async function salvarPerfil(perfil: PerfilUsuario): Promise<void> {
     updatedAt: Date.now(),
   });
   await AsyncStorage.setItem(STORAGE_KEY_PREFIX + perfil.uid, JSON.stringify(atualizado)).catch(() => {});
+  if (perfil.uid === LOCAL_GUEST_UID) return;
   try {
     await setDoc(doc(db, 'perfis', perfil.uid), atualizado, { merge: true });
   } catch (e) {
@@ -169,6 +172,12 @@ export function escutarMeuPerfil(
   carregarPerfilLocal(uid, email).then((local) => {
     if (ativo) cb(local);
   });
+
+  if (uid === LOCAL_GUEST_UID) {
+    return () => {
+      ativo = false;
+    };
+  }
 
   const unsub = onSnapshot(
     doc(db, 'perfis', uid),
@@ -271,6 +280,10 @@ export function escutarMinhasAmizades(
   cb: (dados: { amigos: AmigoRef[]; recebidas: AmizadeDoc[]; enviadas: AmizadeDoc[] }) => void,
   onError?: (err: Error) => void,
 ): () => void {
+  if (uid === LOCAL_GUEST_UID) {
+    cb({ amigos: [], recebidas: [], enviadas: [] });
+    return () => {};
+  }
   let ativo = true;
   let recebeuRemoto = false;
   let baseAmigos: AmigoRef[] = [];

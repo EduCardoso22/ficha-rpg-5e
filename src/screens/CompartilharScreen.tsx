@@ -62,9 +62,17 @@ export default function CompartilharScreen() {
   };
 
   const copiarOuCompartilharLink = async () => {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(linkPublico);
-      window.alert('Link público copiado para a área de transferência!');
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        if (navigator?.clipboard?.writeText) {
+          await navigator.clipboard.writeText(linkPublico);
+          window.alert('Link público copiado para a área de transferência!');
+          return;
+        }
+      } catch {
+        // Fallback para navegadores mobile / iOS PWA sem permissao de clipboard
+      }
+      window.prompt('Copie o link público da ficha:', linkPublico);
       return;
     }
     await Share.share({

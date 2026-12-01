@@ -37,6 +37,7 @@ export function prepararJsonParaAcervo(ficha: Ficha): string {
   const copia: Partial<Ficha> = {
     ...ficha,
     diario: [],
+    publica: false,
     sharedWithEmails: [],
     ownerEmail: '',
   };

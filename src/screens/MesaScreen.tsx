@@ -262,7 +262,7 @@ export default function MesaScreen() {
               id: uid(),
               nome: loot.nome,
               qtd: String(loot.quantidade || 1),
-              descricao: loot.descricao,
+              ...(loot.descricao ? { descricao: loot.descricao } : {}),
             },
           ],
         });

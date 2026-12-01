@@ -95,26 +95,40 @@ export function ouvirMesa(
 ): Unsubscribe {
   const codigo = codigoRaw.trim().toUpperCase();
   const ref = doc(db, 'mesas', codigo);
+  let mestrePendente = mestreInicial ?? null;
+
   return onSnapshot(
     ref,
     (snap) => {
+      const reivindicarMestre = mestrePendente;
+      mestrePendente = null;
+
       if (snap.exists()) {
         const lido = snap.data() as DadosMesa;
-        // Se quem clicou em "Criar Sala" abriu uma sala que estava sem Mestre, assume automaticamente
-        if (mestreInicial && !lido.mestreUid) {
+        // Se quem clicou em "Criar Sala" abriu uma sala que estava sem Mestre na entrada, assume apenas na abertura
+        if (reivindicarMestre && !lido.mestreUid) {
           const atualizado: DadosMesa = {
             ...lido,
-            mestreUid: mestreInicial.uid,
-            mestreNome: mestreInicial.nome,
+            mestreUid: reivindicarMestre.uid,
+            mestreNome: reivindicarMestre.nome,
             updatedAt: Date.now(),
           };
-          void setDoc(ref, atualizado).catch(() => {});
+          void setDoc(
+            ref,
+            {
+              codigo,
+              mestreUid: reivindicarMestre.uid,
+              mestreNome: reivindicarMestre.nome,
+              updatedAt: atualizado.updatedAt,
+            },
+            { merge: true },
+          ).catch(() => {});
           cb(atualizado);
           return;
         }
         cb(lido);
       } else {
-        const inicial = docVazio(codigo, mestreInicial);
+        const inicial = docVazio(codigo, reivindicarMestre);
         void setDoc(ref, inicial).catch(() => {});
         cb(inicial);
       }
@@ -161,7 +175,9 @@ export async function registrarRolagemNaMesa(
       };
 
       if (ehIniciativa) {
-        let iniciativas = [...(atual.iniciativas ?? [])];
+        const atuais = atual.iniciativas ?? [];
+        const idAtivo = atuais[atual.turnoIdx ?? 0]?.id;
+        let iniciativas = [...atuais];
         const idx = iniciativas.findIndex(
           (i) => !i.ehMonstro && i.nome.toLowerCase() === rolagem.personagem.toLowerCase(),
         );
@@ -174,6 +190,10 @@ export async function registrarRolagemNaMesa(
         else iniciativas.push(item);
         iniciativas = iniciativas.sort((a, b) => b.valor - a.valor);
         patch.iniciativas = iniciativas;
+        if (idAtivo) {
+          const novoIdx = iniciativas.findIndex((i) => i.id === idAtivo);
+          if (novoIdx >= 0) patch.turnoIdx = novoIdx;
+        }
       }
 
       tx.set(ref, patch, { merge: true });

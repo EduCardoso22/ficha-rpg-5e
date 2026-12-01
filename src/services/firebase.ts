@@ -39,13 +39,18 @@ function createDb(): Firestore {
   if (Platform.OS === 'web') {
     try {
       return initializeFirestore(app, {
+        ignoreUndefinedProperties: true,
         localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
       });
     } catch {
       return getFirestore(app);
     }
   }
-  return getFirestore(app);
+  try {
+    return initializeFirestore(app, { ignoreUndefinedProperties: true });
+  } catch {
+    return getFirestore(app);
+  }
 }
 
 export const auth = createAuth();

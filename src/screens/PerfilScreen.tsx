@@ -130,9 +130,9 @@ export default function PerfilScreen() {
   const [modalExcluirOpen, setModalExcluirOpen] = useState(false);
   const [textoConfirmacao, setTextoConfirmacao] = useState('');
   const [senhaExcluir, setSenhaExcluir] = useState('');
-  const [precisaSenha, setPrecisaSenha] = useState(false);
   const [excluindoConta, setExcluindoConta] = useState(false);
   const [erroExcluir, setErroExcluir] = useState<string | null>(null);
+  const exigeSenhaExclusao = !user?.isAnonymous && !user?.isLocalGuest && !!user?.email;
 
   // Modo Offline (cache completo do Compendio 5etools)
   const [offlineTs, setOfflineTs] = useState<number | null>(null);
@@ -853,7 +853,6 @@ export default function PerfilScreen() {
             onPress={() => {
               setTextoConfirmacao('');
               setSenhaExcluir('');
-              setPrecisaSenha(false);
               setErroExcluir(null);
               setModalExcluirOpen(true);
             }}
@@ -895,7 +894,7 @@ export default function PerfilScreen() {
               style={[styles.input, { borderColor: t.border, backgroundColor: t.input, color: t.text }]}
             />
 
-            {!user?.isAnonymous && user?.email && precisaSenha ? (
+            {exigeSenhaExclusao ? (
               <>
                 <Label style={{ marginTop: 6, marginBottom: 4 }}>
                   Informe sua senha atual para confirmar:
@@ -931,7 +930,7 @@ export default function PerfilScreen() {
                   disabled={
                     excluindoConta ||
                     textoConfirmacao.trim().toUpperCase() !== 'EXCLUIR' ||
-                    (precisaSenha && !senhaExcluir)
+                    (exigeSenhaExclusao && !senhaExcluir)
                   }
                   onPress={async () => {
                     setErroExcluir(null);
@@ -940,10 +939,6 @@ export default function PerfilScreen() {
                       await excluirContaCompleta(senhaExcluir || undefined);
                       setModalExcluirOpen(false);
                     } catch (e) {
-                      const code = (e as { code?: string })?.code ?? '';
-                      if (code === 'auth/requires-recent-login') {
-                        setPrecisaSenha(true);
-                      }
                       setErroExcluir(traduzErroAuth(e));
                     } finally {
                       setExcluindoConta(false);

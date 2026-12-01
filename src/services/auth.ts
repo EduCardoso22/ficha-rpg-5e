@@ -14,10 +14,29 @@ import {
 import { collection, deleteDoc, doc, getDocs, query, where } from 'firebase/firestore';
 
 import { LOCAL_GUEST_UID, useAuthStore } from '@/store/useAuthStore';
+import { useDiceStore } from '@/store/useDiceStore';
+import { useFichasListStore } from '@/store/useFichasListStore';
+import { useFichaStore } from '@/store/useFichaStore';
 
 import { auth, db } from './firebase';
 
 const GUEST_STORAGE_KEY = 'auth:guest-session';
+
+function encerrarStoresDaSessao() {
+  useDiceStore.getState().limparSessaoDados();
+  useFichaStore.getState().close();
+  useFichasListStore.getState().stop();
+}
+
+async function limparCachesLocaisUsuario(uid: string) {
+  await Promise.all([
+    AsyncStorage.removeItem(GUEST_STORAGE_KEY).catch(() => {}),
+    AsyncStorage.removeItem(`tutorial_visto_${uid}`).catch(() => {}),
+    AsyncStorage.removeItem(`offline:minhas:v1:${uid}`).catch(() => {}),
+    AsyncStorage.removeItem(`ficha5e:perfil:v1:${uid}`).catch(() => {}),
+    AsyncStorage.removeItem(`ficha5e:amizades:v2:${uid}`).catch(() => {}),
+  ]);
+}
 
 export const observeAuth = (cb: (u: User | null) => void) =>
   onAuthStateChanged(auth, async (u) => {
@@ -53,14 +72,16 @@ export async function signInAsGuest() {
 export const resetPassword = (email: string) => sendPasswordResetEmail(auth, email.trim());
 
 export async function logout() {
+  encerrarStoresDaSessao();
   await AsyncStorage.removeItem(GUEST_STORAGE_KEY).catch(() => {});
   useAuthStore.getState().setUser(null);
   await signOut(auth).catch(() => {});
 }
 
 /**
- * Exclui todos os dados do usuário no Firestore (fichas, amizades e perfil),
+ * Exclui todos os dados do usuário no Firestore (fichas, amizades, acervo e perfil),
  * limpa registros locais e remove a conta do Firebase Auth.
+ * Reautentica ANTES de apagar qualquer documento para evitar perda parcial de dados.
  */
 export async function excluirContaCompleta(senha?: string): Promise<void> {
   const storeUser = useAuthStore.getState().user;
@@ -71,16 +92,23 @@ export async function excluirContaCompleta(senha?: string): Promise<void> {
     throw new Error('Nenhum usuário autenticado encontrado.');
   }
 
-  // Se houver usuário real no Firebase Auth e senha informada, reautentica antes de apagar o banco
-  if (current && !current.isAnonymous && current.email && senha) {
+  // Contas com e-mail e senha DEVEM reautenticar ANTES de apagar qualquer dado do Firestore
+  if (current && !current.isAnonymous && current.email) {
+    if (!senha) {
+      const erroReauth = new Error('Reautenticação necessária.') as Error & { code?: string };
+      erroReauth.code = 'auth/requires-recent-login';
+      throw erroReauth;
+    }
     const cred = EmailAuthProvider.credential(current.email, senha);
     await reauthenticateWithCredential(current, cred);
   }
 
+  // Encerra listeners antes de remover documentos e credenciais
+  encerrarStoresDaSessao();
+
   // Convidado local (sem Firebase Auth): limpa apenas o armazenamento local
   if (uid === LOCAL_GUEST_UID && !current) {
-    await AsyncStorage.removeItem(GUEST_STORAGE_KEY).catch(() => {});
-    await AsyncStorage.removeItem(`tutorial_visto_${uid}`).catch(() => {});
+    await limparCachesLocaisUsuario(uid);
     useAuthStore.getState().setUser(null);
     return;
   }
@@ -102,11 +130,10 @@ export async function excluirContaCompleta(senha?: string): Promise<void> {
   // 4. Apagar perfil do usuário
   await deleteDoc(doc(db, 'perfis', uid)).catch(() => {});
 
-  // 4. Limpar flags locais (ex.: tutorial visto)
-  await AsyncStorage.removeItem(GUEST_STORAGE_KEY).catch(() => {});
-  await AsyncStorage.removeItem(`tutorial_visto_${uid}`).catch(() => {});
+  // 5. Limpar caches locais da conta
+  await limparCachesLocaisUsuario(uid);
 
-  // 5. Excluir conta no Firebase Auth
+  // 6. Excluir conta no Firebase Auth
   if (current) {
     await deleteUser(current);
   }
@@ -116,10 +143,9 @@ export async function excluirContaCompleta(senha?: string): Promise<void> {
 
 export function traduzErroAuth(e: unknown): string {
   const code = (e as { code?: string })?.code ?? '';
-  if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') {
-    return 'E-mail não cadastrado na plataforma.';
-  }
   const map: Record<string, string> = {
+    'auth/user-not-found': 'E-mail não cadastrado na plataforma.',
+    'auth/invalid-credential': 'E-mail ou senha incorretos.',
     'auth/invalid-email': 'E-mail inválido.',
     'auth/wrong-password': 'Senha incorreta.',
     'auth/email-already-in-use': 'Este e-mail já está em uso.',
