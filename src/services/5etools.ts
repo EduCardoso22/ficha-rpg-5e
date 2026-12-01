@@ -64,6 +64,7 @@ const WEB_CACHE_NAME = 'fichas-dnd-5etools-v3';
 const OFFLINE_READY_KEY = '5etools:offline-ready-at';
 const CHUNK_SIZE = 850_000; // Abaixo do limite de 2MB por linha do CursorWindow no Android
 const memory = new Map<string, unknown>();
+const inFlight = new Map<string, Promise<unknown>>();
 
 async function lerCachePersistente(cacheKey: string): Promise<string | null> {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && 'caches' in window) {
@@ -127,23 +128,34 @@ async function gravarCachePersistente(cacheKey: string, text: string): Promise<v
 
 async function getJSONFromUrl<T>(fullUrl: string, cacheKey: string): Promise<T> {
   if (memory.has(cacheKey)) return memory.get(cacheKey) as T;
-  const cached = await lerCachePersistente(cacheKey);
-  if (cached) {
-    try {
-      const parsed = JSON.parse(cached) as T;
-      memory.set(cacheKey, parsed);
-      return parsed;
-    } catch {
-      // Se corrompido, busca novamente da rede
+  const pendente = inFlight.get(cacheKey);
+  if (pendente) return pendente as Promise<T>;
+
+  const tarefa = (async () => {
+    const cached = await lerCachePersistente(cacheKey);
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached) as T;
+        memory.set(cacheKey, parsed);
+        return parsed;
+      } catch {
+        // Se corrompido, busca novamente da rede
+      }
     }
-  }
-  const res = await fetch(fullUrl);
-  if (!res.ok) throw new Error(`5etools: ${res.status} em ${cacheKey}`);
-  const text = await res.text();
-  const parsed = JSON.parse(text) as T;
-  memory.set(cacheKey, parsed);
-  await gravarCachePersistente(cacheKey, text);
-  return parsed;
+    const res = await fetch(fullUrl);
+    if (!res.ok) throw new Error(`5etools: ${res.status} em ${cacheKey}`);
+    const text = await res.text();
+    const parsed = JSON.parse(text) as T;
+    memory.set(cacheKey, parsed);
+    // Persiste no cache local sem bloquear a renderizacao da UI
+    void gravarCachePersistente(cacheKey, text);
+    return parsed;
+  })().finally(() => {
+    inFlight.delete(cacheKey);
+  });
+
+  inFlight.set(cacheKey, tarefa);
+  return tarefa;
 }
 
 async function getJSON<T>(path: string): Promise<T> {

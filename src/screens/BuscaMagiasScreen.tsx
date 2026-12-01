@@ -252,15 +252,18 @@ export default function BuscaMagiasScreen({ nivelInicial }: { nivelInicial?: num
             ref={listRef}
             data={filtradas}
             keyExtractor={(s) => `${s.name}|${s.source}`}
-            initialNumToRender={20}
+            initialNumToRender={16}
+            maxToRenderPerBatch={12}
+            updateCellsBatchingPeriod={40}
             windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingBottom: insets.bottom + 72 }}
             onScrollToIndexFailed={() => {}}
             renderItem={({ item: s, index }) => {
               const id = `${s.name}|${s.source}`;
-              const r = resumoMagia(s);
               const open = aberta === id;
+              const r = open ? resumoMagia(s) : null;
               return (
                 <View style={[styles.item, { borderColor: t.border }]}>
                   <Pressable
@@ -278,7 +281,7 @@ export default function BuscaMagiasScreen({ nivelInicial }: { nivelInicial?: num
                       <Txt bold style={{ fontSize: 16 }}>{s.name}</Txt>
                       <Label style={{ marginBottom: 0 }}>
                         {s.level === 0 ? 'Truque' : `Nível ${s.level}`} · {ESCOLAS[s.school] ?? s.school} · {s.source}
-                        {r.ritual ? ' · Ritual' : ''}
+                        {s.meta?.ritual ? ' · Ritual' : ''}
                       </Label>
                     </View>
                     {podeAdicionar ? (
@@ -293,7 +296,7 @@ export default function BuscaMagiasScreen({ nivelInicial }: { nivelInicial?: num
                       <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={t.textSecondary} />
                     )}
                   </Pressable>
-                  {open ? (
+                  {open && r ? (
                     <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 6 }}>
                       <Label>{r.tempo} · {r.alcance} · {r.duracao}</Label>
                       <Txt style={{ fontSize: 14, lineHeight: 20 }}>{entriesParaTexto(s.entries)}</Txt>

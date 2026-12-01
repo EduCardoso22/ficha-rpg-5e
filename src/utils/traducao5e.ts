@@ -158,21 +158,38 @@ function semAcento(s: string): string {
   return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
 
+const MAPA_ENTRIES: [string, string][] = Object.entries(MAPA_PT_EN).map(([pt, en]) => [
+  semAcento(pt),
+  en.toLowerCase(),
+]);
+
+let ultimaQueryCache = '';
+let ultimosTermosCache: string[] = [];
+
 /**
  * Recebe um termo digitado pelo usuário (em PT-BR ou EN) e retorna uma lista de termos
  * normalizados para comparar contra o nome em inglês do 5etools.
+ * Memoiza a última query para evitar recomputar o dicionário milhares de vezes por tecla em filtros de lista.
  */
 export function termosBuscaBilingue(q: string): string[] {
+  if (q === ultimaQueryCache) return ultimosTermosCache;
   const limpo = semAcento(q);
-  if (!limpo) return [];
+  if (!limpo) {
+    ultimaQueryCache = q;
+    ultimosTermosCache = [];
+    return ultimosTermosCache;
+  }
   const termos = new Set<string>([limpo, q.trim().toLowerCase()]);
 
-  for (const [pt, en] of Object.entries(MAPA_PT_EN)) {
+  for (let i = 0; i < MAPA_ENTRIES.length; i++) {
+    const [pt, en] = MAPA_ENTRIES[i];
     if (pt.includes(limpo) || limpo.includes(pt)) {
-      termos.add(en.toLowerCase());
+      termos.add(en);
     }
   }
-  return [...termos];
+  ultimaQueryCache = q;
+  ultimosTermosCache = [...termos];
+  return ultimosTermosCache;
 }
 
 /** Verifica se um nome em inglês do 5etools corresponde à busca (em inglês ou português). */
@@ -180,5 +197,8 @@ export function bateBuscaBilingue(nomeIngles: string, query: string): boolean {
   const termos = termosBuscaBilingue(query);
   if (termos.length === 0) return true;
   const alvo = nomeIngles.toLowerCase();
-  return termos.some((t) => alvo.includes(t));
+  for (let i = 0; i < termos.length; i++) {
+    if (alvo.includes(termos[i])) return true;
+  }
+  return false;
 }

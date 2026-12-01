@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -25,32 +24,51 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   Background5e,
   Class5e,
+  ESCOLAS,
   Feat5e,
   Item5e,
   Monster5e,
   NOMES_LIVROS,
   Race5e,
+  Spell5e,
+  baixarCompendioOffline,
+  carregarMagias,
   deslocamentoEmMetros,
   detalhesMonstro,
   entriesParaTexto,
+  lerStatusCompendioOffline,
   listarAntecedentes,
   listarClasses,
   listarItens,
   listarMonstros,
   listarRacas,
   listarTalentos,
-  baixarCompendioOffline,
-  lerStatusCompendioOffline,
+  resumoMagia,
   resumoMonstro,
   textoBonusRacial,
 } from '@/services/5etools';
 import { setField, useFichaStore } from '@/store/useFichaStore';
-import { ATRIBUTO_NOMES, AtributoKey } from '@/types/ficha';
+import { ATRIBUTO_NOMES, AtributoKey, MagiaRef } from '@/types/ficha';
 import { uid } from '@/utils/calc';
 import { atributoDe5etools } from '@/utils/montarFicha';
 import { bateBuscaBilingue } from '@/utils/traducao5e';
 
-type Categoria = 'talentos' | 'racas' | 'classes' | 'itens' | 'antecedentes' | 'bestiario' | 'guias';
+type Categoria = 'magias' | 'talentos' | 'racas' | 'classes' | 'itens' | 'antecedentes' | 'bestiario' | 'guias';
+type ItemCompendio = Spell5e | Feat5e | Race5e | Class5e | Item5e | Background5e | Monster5e;
+
+const CLASSES_MAGIA = [
+  'Bard',
+  'Cleric',
+  'Druid',
+  'Paladin',
+  'Ranger',
+  'Sorcerer',
+  'Warlock',
+  'Wizard',
+  'Artificer',
+  'Apothecary',
+  'Illrigger',
+];
 
 const GUIAS_EXTERNOS: {
   titulo: string;
@@ -111,7 +129,7 @@ const GUIAS_EXTERNOS: {
 ];
 
 const ATALHOS: {
-  id: Categoria | 'magias';
+  id: Categoria;
   titulo: string;
   sub: string;
   icone: keyof typeof Ionicons.glyphMap;
@@ -151,13 +169,91 @@ function FilterChip({ label, ativo, onPress }: { label: string; ativo: boolean; 
   );
 }
 
+function montarSubtituloItem(aba: Categoria, item: ItemCompendio): string {
+  if (aba === 'magias') {
+    const s = item as Spell5e;
+    return [
+      s.level === 0 ? 'Truque' : `Nível ${s.level}`,
+      ESCOLAS[s.school] ?? s.school,
+      s.source,
+      s.meta?.ritual ? 'Ritual' : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  if (aba === 'racas') {
+    const r = item as Race5e;
+    return `${r.source} · Desloc. ${deslocamentoEmMetros(r)} m · ${textoBonusRacial(r)}`;
+  }
+  if (aba === 'classes') {
+    const c = item as Class5e;
+    return `${c.source} · Dado de Vida d${c.hd?.faces ?? '?'}`;
+  }
+  if (aba === 'itens') {
+    const it = item as Item5e;
+    return [
+      it.source,
+      it.rarity && it.rarity !== 'none' ? it.rarity : 'Mundano',
+      it.weight ? `${it.weight} lb.` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  if (aba === 'bestiario') {
+    const m = item as Monster5e;
+    const rm = resumoMonstro(m);
+    return `${m.source} · ND ${rm.cr} · CA ${rm.ca} · PV ${rm.pv} · ${rm.tipo}`;
+  }
+  return `${item.source} · ${aba === 'talentos' ? 'Talento (Feat)' : 'Antecedente'}`;
+}
+
+function montarDetalheItem(aba: Categoria, item: ItemCompendio): string {
+  if (aba === 'magias') {
+    const s = item as Spell5e;
+    const r = resumoMagia(s);
+    const blocos = [
+      `${r.tempo} · ${r.alcance} · ${r.duracao}`,
+      s.classes?.length ? `Classes: ${s.classes.join(', ')}` : '',
+      entriesParaTexto(s.entries),
+      s.entriesHigherLevel ? entriesParaTexto(s.entriesHigherLevel) : '',
+    ].filter(Boolean);
+    return blocos.join('\n\n');
+  }
+  if (aba === 'racas') {
+    return entriesParaTexto((item as Race5e).entries);
+  }
+  if (aba === 'classes') {
+    const c = item as Class5e;
+    const hab = atributoDe5etools(c.spellcastingAbility);
+    const resist = (c.proficiency ?? [])
+      .map((p) => ATRIBUTO_NOMES[atributoDe5etools(p) as AtributoKey])
+      .filter(Boolean)
+      .join(', ');
+    return [
+      `Dado de Vida: 1d${c.hd?.faces ?? '?'} por nível`,
+      `Testes de Resistência: ${resist || '-'}`,
+      `Habilidade de Conjuração: ${hab ? ATRIBUTO_NOMES[hab] : 'Nenhuma'}`,
+    ].join('\n');
+  }
+  if (aba === 'itens') {
+    return entriesParaTexto((item as Item5e).entries);
+  }
+  if (aba === 'bestiario') {
+    return detalhesMonstro(item as Monster5e);
+  }
+  return entriesParaTexto((item as Feat5e | Background5e).entries);
+}
+
 export default function CompendioScreen() {
   const t = useTheme();
   const { width } = useWindowDimensions();
   const isDesktop = width >= DesktopBreakpoint;
-  const [aba, setAba] = useState<Categoria>('talentos');
+  const [aba, setAba] = useState<Categoria>('magias');
   const [busca, setBusca] = useState('');
   const [fonte, setFonte] = useState<string | null>(null);
+  const [filtroNivelMagia, setFiltroNivelMagia] = useState<number | null>(null);
+  const [filtroClasseMagia, setFiltroClasseMagia] = useState<string | null>(null);
+  const [filtroEscolaMagia, setFiltroEscolaMagia] = useState<string | null>(null);
   const [filtroDesloc, setFiltroDesloc] = useState<'padrao' | 'rapido' | 'lento' | null>(null);
   const [filtroHd, setFiltroHd] = useState<number | null>(null);
   const [filtroConj, setFiltroConj] = useState<'sim' | 'nao' | null>(null);
@@ -168,11 +264,15 @@ export default function CompendioScreen() {
 
   const qtdFiltrosAtivos =
     (fonte ? 1 : 0) +
+    (aba === 'magias' && filtroNivelMagia !== null ? 1 : 0) +
+    (aba === 'magias' && filtroClasseMagia ? 1 : 0) +
+    (aba === 'magias' && filtroEscolaMagia ? 1 : 0) +
     (aba === 'racas' && filtroDesloc ? 1 : 0) +
     (aba === 'classes' && filtroHd ? 1 : 0) +
     (aba === 'classes' && filtroConj ? 1 : 0) +
     (aba === 'itens' && filtroRaridade ? 1 : 0);
 
+  const [magias, setMagias] = useState<Spell5e[] | null>(null);
   const [talentos, setTalentos] = useState<Feat5e[] | null>(null);
   const [racas, setRacas] = useState<Race5e[] | null>(null);
   const [classes, setClasses] = useState<Class5e[] | null>(null);
@@ -185,6 +285,7 @@ export default function CompendioScreen() {
   const [baixandoOffline, setBaixandoOffline] = useState<string | null>(null);
 
   const podeAdicionarNaFicha = useFichaStore((s) => !!s.ficha && !s.readOnly);
+  const conjFicha = useFichaStore((s) => s.ficha?.conjurador);
 
   useEffect(() => {
     void lerStatusCompendioOffline().then((ts) => setOfflineSalvo(!!ts));
@@ -194,7 +295,10 @@ export default function CompendioScreen() {
     let vivo = true;
     const load = async () => {
       try {
-        if (aba === 'talentos' && !talentos) {
+        if (aba === 'magias' && !magias) {
+          const sp = await carregarMagias();
+          if (vivo) setMagias(sp);
+        } else if (aba === 'talentos' && !talentos) {
           const f = await listarTalentos();
           if (vivo) setTalentos(f);
         } else if (aba === 'racas' && !racas) {
@@ -221,20 +325,22 @@ export default function CompendioScreen() {
     return () => {
       vivo = false;
     };
-  }, [aba, talentos, racas, classes, itens, antecedentes, monstros, tentativa]);
+  }, [aba, magias, talentos, racas, classes, itens, antecedentes, monstros, tentativa]);
 
   const dadosAtuais =
-    aba === 'talentos'
-      ? talentos
-      : aba === 'racas'
-        ? racas
-        : aba === 'classes'
-          ? classes
-          : aba === 'itens'
-            ? itens
-            : aba === 'antecedentes'
-              ? antecedentes
-              : monstros;
+    aba === 'magias'
+      ? magias
+      : aba === 'talentos'
+        ? talentos
+        : aba === 'racas'
+          ? racas
+          : aba === 'classes'
+            ? classes
+            : aba === 'itens'
+              ? itens
+              : aba === 'antecedentes'
+                ? antecedentes
+                : monstros;
   const loading = !erro && dadosAtuais === null;
 
   const fontesDisponiveis = useMemo(() => {
@@ -254,14 +360,24 @@ export default function CompendioScreen() {
   }, [dadosAtuais]);
 
   const filtrados = useMemo(() => {
-    const lista = (dadosAtuais ?? []) as (Feat5e | Race5e | Class5e | Item5e | Background5e)[];
+    const lista = (dadosAtuais ?? []) as ItemCompendio[];
     return lista.filter((x) => {
       const src = x.source.toUpperCase();
       if (fonte && src !== fonte) return false;
       const textoBusca = `${x.name} ${NOMES_LIVROS[src] ?? src}`;
       if (!bateBuscaBilingue(textoBusca, q)) return false;
 
-      if (aba === 'racas') {
+      if (aba === 'magias') {
+        const s = x as Spell5e;
+        if (filtroNivelMagia !== null && s.level !== filtroNivelMagia) return false;
+        if (filtroEscolaMagia && s.school !== filtroEscolaMagia) return false;
+        if (
+          filtroClasseMagia &&
+          !s.classes?.some((c) => c.toLowerCase() === filtroClasseMagia.toLowerCase())
+        ) {
+          return false;
+        }
+      } else if (aba === 'racas') {
         const r = x as Race5e;
         const m = deslocamentoEmMetros(r);
         if (filtroDesloc === 'padrao' && m !== 9) return false;
@@ -278,7 +394,19 @@ export default function CompendioScreen() {
       }
       return true;
     });
-  }, [dadosAtuais, q, fonte, aba, filtroDesloc, filtroHd, filtroConj, filtroRaridade]);
+  }, [
+    dadosAtuais,
+    q,
+    fonte,
+    aba,
+    filtroNivelMagia,
+    filtroClasseMagia,
+    filtroEscolaMagia,
+    filtroDesloc,
+    filtroHd,
+    filtroConj,
+    filtroRaridade,
+  ]);
 
   const trocarAba = (nova: Categoria) => {
     setErro(null);
@@ -292,9 +420,29 @@ export default function CompendioScreen() {
     else Alert.alert(titulo, msg);
   };
 
-  const adicionarNaFicha = (item: Feat5e | Item5e | Monster5e, detalhe: string) => {
+  const magiaConhecida = (s: Spell5e) => {
+    if (!conjFicha) return false;
+    const lista = s.level === 0 ? conjFicha.truques : conjFicha.magias?.[String(s.level)];
+    return !!lista?.some((m) => m.nome === s.name && m.fonte === s.source);
+  };
+
+  const adicionarNaFicha = (item: ItemCompendio) => {
     const f = useFichaStore.getState().ficha;
     if (!f) return;
+    if (aba === 'magias') {
+      const s = item as Spell5e;
+      const ref: MagiaRef = { nome: s.name, fonte: s.source, nivel: s.level, escola: ESCOLAS[s.school] };
+      const path = s.level === 0 ? 'conjurador.truques' : `conjurador.magias.${s.level}`;
+      const atual = (s.level === 0 ? f.conjurador.truques : f.conjurador.magias[String(s.level)]) ?? [];
+      if (atual.some((m) => m.nome === ref.nome && m.fonte === ref.fonte)) {
+        avisar('Já no Grimório', `${s.name} já está nas magias de ${f.titulo}.`);
+        return;
+      }
+      setField(path, [...atual, ref]);
+      avisar('Adicionada', `${s.name} foi adicionada ao Grimório de ${f.titulo}.`);
+      return;
+    }
+    const detalhe = montarDetalheItem(aba, item);
     if (aba === 'itens') {
       const it = item as Item5e;
       const pesoKg = it.weight ? Math.round(it.weight * 0.4536 * 10) / 10 : undefined;
@@ -350,13 +498,7 @@ export default function CompendioScreen() {
               return (
                 <Pressable
                   key={a.id}
-                  onPress={() => {
-                    if (a.id === 'magias') {
-                      router.push('/magias-busca');
-                    } else {
-                      trocarAba(a.id);
-                    }
-                  }}
+                  onPress={() => trocarAba(a.id)}
                   style={({ pressed }) => [
                     styles.atalhoPill,
                     {
@@ -368,9 +510,6 @@ export default function CompendioScreen() {
                   <Txt bold style={{ color: ativo ? t.onPrimary : t.text, fontSize: 13 }}>
                     {a.titulo}
                   </Txt>
-                  {a.id === 'magias' ? (
-                    <Ionicons name="open-outline" size={12} color={t.textSecondary} />
-                  ) : null}
                 </Pressable>
               );
             })}
@@ -438,6 +577,58 @@ export default function CompendioScreen() {
                     />
                   ))}
                 </View>
+              ) : null}
+
+              {aba === 'magias' ? (
+                <>
+                  <View style={styles.filterWrap}>
+                    <FilterChip
+                      label="Todos os Níveis"
+                      ativo={filtroNivelMagia === null}
+                      onPress={() => setFiltroNivelMagia(null)}
+                    />
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                      <FilterChip
+                        key={n}
+                        label={n === 0 ? 'Truque' : `Nv ${n}`}
+                        ativo={filtroNivelMagia === n}
+                        onPress={() => setFiltroNivelMagia(filtroNivelMagia === n ? null : n)}
+                      />
+                    ))}
+                  </View>
+
+                  <View style={styles.filterWrap}>
+                    <FilterChip
+                      label="Todas as Classes"
+                      ativo={filtroClasseMagia === null}
+                      onPress={() => setFiltroClasseMagia(null)}
+                    />
+                    {CLASSES_MAGIA.map((c) => (
+                      <FilterChip
+                        key={c}
+                        label={c}
+                        ativo={filtroClasseMagia === c}
+                        onPress={() => setFiltroClasseMagia(filtroClasseMagia === c ? null : c)}
+                      />
+                    ))}
+                  </View>
+
+                  <View style={styles.filterWrap}>
+                    <FilterChip
+                      label="Todas as Escolas"
+                      ativo={filtroEscolaMagia === null}
+                      onPress={() => setFiltroEscolaMagia(null)}
+                    />
+                    {Object.entries(ESCOLAS).map(([k, v]) => (
+                      <FilterChip
+                        key={k}
+                        label={v}
+                        ativo={filtroEscolaMagia === k}
+                        onPress={() => setFiltroEscolaMagia(filtroEscolaMagia === k ? null : k)}
+                      />
+                    ))}
+                  </View>
+                </>
               ) : null}
 
               {aba === 'racas' ? (
@@ -510,6 +701,9 @@ export default function CompendioScreen() {
                 <Pressable
                   onPress={() => {
                     setFonte(null);
+                    setFiltroNivelMagia(null);
+                    setFiltroClasseMagia(null);
+                    setFiltroEscolaMagia(null);
                     setFiltroDesloc(null);
                     setFiltroHd(null);
                     setFiltroConj(null);
@@ -633,45 +827,12 @@ export default function CompendioScreen() {
                   filtrados.find((x) => `${x.name}|${x.source}` === aberto) ?? filtrados[0];
                 if (!sel) return <Label>Nenhum resultado encontrado.</Label>;
 
-                let subtitulo = sel.source;
-                let detalhe = '';
-                if (aba === 'racas') {
-                  const r = sel as Race5e;
-                  subtitulo = `${r.source} · Deslocamento ${deslocamentoEmMetros(r)} m · ${textoBonusRacial(r)}`;
-                  detalhe = entriesParaTexto(r.entries);
-                } else if (aba === 'classes') {
-                  const c = sel as Class5e;
-                  const hab = atributoDe5etools(c.spellcastingAbility);
-                  const resist = (c.proficiency ?? [])
-                    .map((p) => ATRIBUTO_NOMES[atributoDe5etools(p) as AtributoKey])
-                    .filter(Boolean)
-                    .join(', ');
-                  subtitulo = `${c.source} · Dado de Vida d${c.hd?.faces ?? '?'}`;
-                  detalhe = [
-                    `Dado de Vida: 1d${c.hd?.faces ?? '?'} por nível`,
-                    `Testes de Resistência: ${resist || '-'}`,
-                    `Habilidade de Conjuração: ${hab ? ATRIBUTO_NOMES[hab] : 'Nenhuma'}`,
-                  ].join('\n');
-                } else if (aba === 'itens') {
-                  const it = sel as Item5e;
-                  subtitulo = [
-                    it.source,
-                    it.rarity && it.rarity !== 'none' ? it.rarity : 'Mundano',
-                    it.weight ? `${it.weight} lb.` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-                  detalhe = entriesParaTexto(it.entries);
-                } else if (aba === 'bestiario') {
-                  const m = sel as Monster5e;
-                  const rm = resumoMonstro(m);
-                  subtitulo = `${m.source} · ND ${rm.cr} · CA ${rm.ca} · PV ${rm.pv} · ${rm.tipo}`;
-                  detalhe = detalhesMonstro(m);
-                } else {
-                  const f = sel as Feat5e | Background5e;
-                  subtitulo = `${f.source} · ${aba === 'talentos' ? 'Talento (Feat)' : 'Antecedente'}`;
-                  detalhe = entriesParaTexto(f.entries);
-                }
+                const subtitulo = montarSubtituloItem(aba, sel);
+                const detalhe = montarDetalheItem(aba, sel);
+                const podeAdd =
+                  podeAdicionarNaFicha &&
+                  (aba === 'magias' || aba === 'talentos' || aba === 'itens' || aba === 'bestiario');
+                const jaConhecida = aba === 'magias' && magiaConhecida(sel as Spell5e);
 
                 return (
                   <>
@@ -682,11 +843,12 @@ export default function CompendioScreen() {
                           {sel.name}
                         </Text>
                       </View>
-                      {podeAdicionarNaFicha && (aba === 'talentos' || aba === 'itens' || aba === 'bestiario') ? (
+                      {podeAdd ? (
                         <Button
-                          title="Adicionar na Ficha"
-                          icon="add-circle-outline"
-                          onPress={() => adicionarNaFicha(sel as Feat5e | Item5e | Monster5e, detalhe)}
+                          title={jaConhecida ? 'No Grimório' : 'Adicionar na Ficha'}
+                          icon={jaConhecida ? 'checkmark-circle' : 'add-circle-outline'}
+                          variant={jaConhecida ? 'ghost' : 'primary'}
+                          onPress={() => adicionarNaFicha(sel)}
                         />
                       ) : null}
                     </View>
@@ -699,7 +861,8 @@ export default function CompendioScreen() {
                         style={{
                           fontSize: 14.5,
                           lineHeight: 23,
-                          color: i === 0 && aba === 'bestiario' ? t.primary : t.text,
+                          color:
+                            i === 0 && (aba === 'bestiario' || aba === 'magias') ? t.primary : t.text,
                         }}>
                         {bloco}
                       </Txt>
@@ -713,54 +876,23 @@ export default function CompendioScreen() {
           <FlatList
             data={filtrados}
             keyExtractor={(item, idx) => `${item.name}|${item.source}|${idx}`}
-            initialNumToRender={20}
+            initialNumToRender={16}
+            maxToRenderPerBatch={12}
+            updateCellsBatchingPeriod={40}
             windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
+            extraData={aba === 'magias' ? conjFicha : aberto}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ padding: 12, paddingTop: 4 }}
             renderItem={({ item }) => {
               const key = `${item.name}|${item.source}`;
               const isOpen = aberto === key;
-
-              let subtitulo = item.source;
-              let detalhe = '';
-
-              if (aba === 'racas') {
-                const r = item as Race5e;
-                subtitulo = `${r.source} · Desloc. ${deslocamentoEmMetros(r)} m · ${textoBonusRacial(r)}`;
-                detalhe = entriesParaTexto(r.entries);
-              } else if (aba === 'classes') {
-                const c = item as Class5e;
-                const hab = atributoDe5etools(c.spellcastingAbility);
-                const resist = (c.proficiency ?? [])
-                  .map((p) => ATRIBUTO_NOMES[atributoDe5etools(p) as AtributoKey])
-                  .filter(Boolean)
-                  .join(', ');
-                subtitulo = `${c.source} · Dado de Vida d${c.hd?.faces ?? '?'}`;
-                detalhe = [
-                  `Dado de Vida: 1d${c.hd?.faces ?? '?'} por nível`,
-                  `Testes de Resistência: ${resist || '-'}`,
-                  `Habilidade de Conjuração: ${hab ? ATRIBUTO_NOMES[hab] : 'Nenhuma'}`,
-                ].join('\n');
-              } else if (aba === 'itens') {
-                const it = item as Item5e;
-                subtitulo = [
-                  it.source,
-                  it.rarity && it.rarity !== 'none' ? it.rarity : 'Mundano',
-                  it.weight ? `${it.weight} lb.` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ');
-                detalhe = entriesParaTexto(it.entries);
-              } else if (aba === 'bestiario') {
-                const m = item as Monster5e;
-                const rm = resumoMonstro(m);
-                subtitulo = `${m.source} · ND ${rm.cr} · CA ${rm.ca} · PV ${rm.pv} · ${rm.tipo}`;
-                detalhe = detalhesMonstro(m);
-              } else {
-                const f = item as Feat5e | Background5e;
-                subtitulo = `${f.source} · ${aba === 'talentos' ? 'Talento (Feat)' : 'Antecedente'}`;
-                detalhe = entriesParaTexto(f.entries);
-              }
+              const subtitulo = montarSubtituloItem(aba, item);
+              const detalhe = isOpen ? montarDetalheItem(aba, item) : '';
+              const podeAdd =
+                podeAdicionarNaFicha &&
+                (aba === 'magias' || aba === 'talentos' || aba === 'itens' || aba === 'bestiario');
+              const jaConhecida = aba === 'magias' && magiaConhecida(item as Spell5e);
 
               return (
                 <Card style={{ padding: 12, marginBottom: 8 }}>
@@ -771,11 +903,13 @@ export default function CompendioScreen() {
                       <Txt bold style={{ fontSize: 16 }}>{item.name}</Txt>
                       <Label style={{ marginBottom: 0 }}>{subtitulo}</Label>
                     </View>
-                    {podeAdicionarNaFicha && (aba === 'talentos' || aba === 'itens' || aba === 'bestiario') ? (
-                      <Pressable
-                        hitSlop={8}
-                        onPress={() => adicionarNaFicha(item as Feat5e | Item5e | Monster5e, detalhe)}>
-                        <Ionicons name="add-circle-outline" size={26} color={t.primary} />
+                    {podeAdd ? (
+                      <Pressable hitSlop={8} onPress={() => adicionarNaFicha(item)}>
+                        <Ionicons
+                          name={jaConhecida ? 'checkmark-circle' : 'add-circle-outline'}
+                          size={26}
+                          color={t.primary}
+                        />
                       </Pressable>
                     ) : null}
                     <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} color={t.textSecondary} />
@@ -808,11 +942,14 @@ export default function CompendioScreen() {
                         return (
                           <Txt
                             key={i}
-                            bold={i === 0 && aba === 'bestiario'}
+                            bold={i === 0 && (aba === 'bestiario' || aba === 'magias')}
                             style={{
                               fontSize: 14,
                               lineHeight: 21,
-                              color: i === 0 && aba === 'bestiario' ? t.primary : t.textSecondary,
+                              color:
+                                i === 0 && (aba === 'bestiario' || aba === 'magias')
+                                  ? t.primary
+                                  : t.textSecondary,
                             }}>
                             {bloco}
                           </Txt>

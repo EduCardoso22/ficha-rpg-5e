@@ -119,36 +119,36 @@ export default function MesaScreen() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= DesktopBreakpoint;
   const user = useAuthStore((s) => s.user)!;
-  const { minhas, compartilhadas, start } = useFichasListStore();
+  const minhas = useFichasListStore((s) => s.minhas);
+  const compartilhadas = useFichasListStore((s) => s.compartilhadas);
+  const start = useFichasListStore((s) => s.start);
 
-  const {
-    codigoMesa,
-    dadosMesa,
-    efeitosAtivos,
-    rolagemOculta,
-    fichaAtivaMesaId,
-    historico,
-    toggleEfeitos,
-    setRolagemOculta,
-    setFichaAtivaMesaId,
-    conectarMesa,
-    definirMestreSala,
-    desconectarMesa,
-    adicionarIniciativaManual,
-    alterarPvIniciativaMesa,
-    removerIniciativaMesa,
-    avancarTurnoMesa,
-    limparIniciativasMesa,
-    adicionarLootNaMesa,
-    marcarLootColetado,
-    limparLootColetados,
-    adicionarPistaNaMesa,
-    alternarRevelacaoPistaMesa,
-    removerPistaMesa,
-    rolarD20,
-    rolarFormula,
-    setBandejaAberta,
-  } = useDiceStore();
+  const codigoMesa = useDiceStore((s) => s.codigoMesa);
+  const dadosMesa = useDiceStore((s) => s.dadosMesa);
+  const efeitosAtivos = useDiceStore((s) => s.efeitosAtivos);
+  const rolagemOculta = useDiceStore((s) => s.rolagemOculta);
+  const fichaAtivaMesaId = useDiceStore((s) => s.fichaAtivaMesaId);
+  const historico = useDiceStore((s) => s.historico);
+  const toggleEfeitos = useDiceStore((s) => s.toggleEfeitos);
+  const setRolagemOculta = useDiceStore((s) => s.setRolagemOculta);
+  const setFichaAtivaMesaId = useDiceStore((s) => s.setFichaAtivaMesaId);
+  const conectarMesa = useDiceStore((s) => s.conectarMesa);
+  const definirMestreSala = useDiceStore((s) => s.definirMestreSala);
+  const desconectarMesa = useDiceStore((s) => s.desconectarMesa);
+  const adicionarIniciativaManual = useDiceStore((s) => s.adicionarIniciativaManual);
+  const alterarPvIniciativaMesa = useDiceStore((s) => s.alterarPvIniciativaMesa);
+  const removerIniciativaMesa = useDiceStore((s) => s.removerIniciativaMesa);
+  const avancarTurnoMesa = useDiceStore((s) => s.avancarTurnoMesa);
+  const limparIniciativasMesa = useDiceStore((s) => s.limparIniciativasMesa);
+  const adicionarLootNaMesa = useDiceStore((s) => s.adicionarLootNaMesa);
+  const marcarLootColetado = useDiceStore((s) => s.marcarLootColetado);
+  const limparLootColetados = useDiceStore((s) => s.limparLootColetados);
+  const adicionarPistaNaMesa = useDiceStore((s) => s.adicionarPistaNaMesa);
+  const alternarRevelacaoPistaMesa = useDiceStore((s) => s.alternarRevelacaoPistaMesa);
+  const removerPistaMesa = useDiceStore((s) => s.removerPistaMesa);
+  const rolarD20 = useDiceStore((s) => s.rolarD20);
+  const rolarFormula = useDiceStore((s) => s.rolarFormula);
+  const setBandejaAberta = useDiceStore((s) => s.setBandejaAberta);
 
   const [papelMesa, setPapelMesa] = useState<'jogador' | 'mestre'>('jogador');
   const [abaMesa, setAbaMesa] = useState<'combate' | 'mural' | 'loot' | 'escudo'>('combate');
