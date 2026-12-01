@@ -186,9 +186,15 @@ export default function NovaFichaScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.steps}>
           {PASSOS.map((p, i) => (
-            <View key={p} style={{ flex: 1, alignItems: 'center' }}>
+            <View key={p} style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
               <View style={[styles.bar, { backgroundColor: i <= passo ? t.primary : t.border }]} />
-              <Label style={{ marginTop: 4, marginBottom: 0, color: i === passo ? t.text : t.textSecondary }}>
+              <Label
+                style={{
+                  marginTop: 4,
+                  marginBottom: 0,
+                  fontSize: 10,
+                  color: i === passo ? t.text : t.textSecondary,
+                }}>
                 {i + 1}. {p}
               </Label>
             </View>
@@ -400,14 +406,14 @@ export default function NovaFichaScreen() {
                   </View>
                   <View>
                     <Label>Habilidade de Conjuração (se houver)</Label>
-                    <View style={styles.modeRow}>
+                    <View style={[styles.modeRow, { flexWrap: 'wrap' }]}>
                       {(['', 'int', 'sab', 'car'] as const).map((h) => (
                         <Pressable
                           key={h || 'none'}
                           onPress={() => setHabConjCustom(h)}
                           style={[
                             styles.modePill,
-                            { borderColor: t.primary, backgroundColor: habConjCustom === h ? t.primary : 'transparent' },
+                            { minWidth: '46%', borderColor: t.primary, backgroundColor: habConjCustom === h ? t.primary : 'transparent' },
                           ]}>
                           <Txt bold style={{ color: habConjCustom === h ? t.onPrimary : t.text, fontSize: 12 }}>
                             {h ? ATRIBUTO_NOMES[h] : 'Nenhuma'}
@@ -464,8 +470,8 @@ export default function NovaFichaScreen() {
                     styles.modePill,
                     { borderColor: t.primary, backgroundColor: modoAtributos === 'padrao' ? t.primary : 'transparent' },
                   ]}>
-                  <Txt bold style={{ color: modoAtributos === 'padrao' ? t.onPrimary : t.text, fontSize: 13 }}>
-                    Pré-definidos (15,14,13,12,10,8)
+                  <Txt bold numberOfLines={1} style={{ color: modoAtributos === 'padrao' ? t.onPrimary : t.text, fontSize: 12.5 }}>
+                    Padrão (15,14,13,12,10,8)
                   </Txt>
                 </Pressable>
                 <Pressable
@@ -474,7 +480,7 @@ export default function NovaFichaScreen() {
                     styles.modePill,
                     { borderColor: t.primary, backgroundColor: modoAtributos === 'livre' ? t.primary : 'transparent' },
                   ]}>
-                  <Txt bold style={{ color: modoAtributos === 'livre' ? t.onPrimary : t.text, fontSize: 13 }}>
+                  <Txt bold numberOfLines={1} style={{ color: modoAtributos === 'livre' ? t.onPrimary : t.text, fontSize: 12.5 }}>
                     Modo Livre
                   </Txt>
                 </Pressable>

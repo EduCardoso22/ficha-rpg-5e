@@ -364,15 +364,15 @@ export default function CompendioScreen() {
           </View>
 
           <TutorialTarget id="compendio-busca" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={[styles.search, { flex: 1, borderColor: t.border, backgroundColor: t.input }]}>
+            <View style={[styles.search, { flex: 1, minWidth: 0, borderColor: t.border, backgroundColor: t.input }]}>
               <Ionicons name="search" size={18} color={t.textSecondary} />
               <TextInput
                 value={busca}
                 onChangeText={setBusca}
-                placeholder={`Buscar ${aba} em Português ou Inglês...`}
+                placeholder={isDesktop ? `Buscar ${aba} em Português ou Inglês...` : 'Buscar em PT ou EN...'}
                 placeholderTextColor={t.textSecondary}
                 autoCorrect={false}
-                style={{ flex: 1, color: t.text, fontSize: 14, paddingVertical: 7, marginLeft: 8 }}
+                style={{ flex: 1, minWidth: 0, color: t.text, fontSize: 14, paddingVertical: 7, marginLeft: 8 }}
               />
               {busca ? (
                 <Pressable onPress={() => setBusca('')} hitSlop={8}>
@@ -793,10 +793,10 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   container: { flex: 1, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
   editorialHeader: {
-    margin: 12,
+    margin: 10,
     marginBottom: 6,
-    padding: 14,
-    gap: 10,
+    padding: 12,
+    gap: 8,
     borderRadius: 18,
     borderWidth: 1,
   },

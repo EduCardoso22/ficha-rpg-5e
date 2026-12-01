@@ -160,8 +160,8 @@ function Identidade() {
             <Ionicons name="person" size={30} color={t.textSecondary} />
           )}
         </View>
-        <View style={{ flex: 1 }}>
-          <Txt serif bold style={{ fontSize: 22 }}>{titulo || 'Sem nome'}</Txt>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt serif bold style={{ fontSize: 20 }}>{titulo || 'Sem nome'}</Txt>
           <Label style={{ marginBottom: 0 }}>
             {[raca, classe, subclasse ? `(${subclasse})` : '', multiclasse, antecedente]
               .filter(Boolean)
@@ -485,7 +485,7 @@ function Morte() {
         }>
         Testes contra a Morte
       </SectionTitle>
-      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+      <View style={[styles.row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }]}>
         <View>
           <Label>Sucessos</Label>
           <Marcas path="morte.sucessos" valor={m.sucessos} cor={t.success} />
@@ -577,14 +577,15 @@ function FieldInline({
       placeholderTextColor={t.textSecondary}
       style={{
         flex,
+        minWidth: 0,
         borderWidth: 1,
         borderColor: t.border,
         backgroundColor: t.input,
         color: t.text,
         borderRadius: 10,
         paddingHorizontal: 10,
-        paddingVertical: 8,
-        fontSize: 16,
+        paddingVertical: 7,
+        fontSize: 14,
       }}
     />
   );
@@ -646,22 +647,24 @@ function Ataques() {
             <FieldInline
               value={a.dano}
               placeholder="Dano (1d8+3)"
-              flex={1.2}
+              flex={1}
               onChange={(v) => edita(a.id, { dano: v })}
               ro={ro}
             />
             <FieldInline
-              value={a.tipoDano ?? ''}
-              placeholder="Tipo (Perfurante/Ígneo)"
-              flex={1.5}
-              onChange={(v) => edita(a.id, { tipoDano: v })}
+              value={a.alcance ?? ''}
+              placeholder="Alcance (1,5m)"
+              flex={1}
+              onChange={(v) => edita(a.id, { alcance: v })}
               ro={ro}
             />
+          </View>
+          <View style={styles.atkRow}>
             <FieldInline
-              value={a.alcance ?? ''}
-              placeholder="Alcance (1,5m / 24m)"
-              flex={1.3}
-              onChange={(v) => edita(a.id, { alcance: v })}
+              value={a.tipoDano ?? ''}
+              placeholder="Tipo de dano (ex.: Cortante, Perfurante, Ígneo)"
+              flex={1}
+              onChange={(v) => edita(a.id, { tipoDano: v })}
               ro={ro}
             />
           </View>
@@ -743,29 +746,6 @@ function RecursosCard() {
               placeholderTextColor={t.textSecondary}
               style={[styles.expTitleInput, { color: t.text }]}
             />
-            <Pressable
-              disabled={ro}
-              onPress={() =>
-                edita(r.id, { descanso: r.descanso === 'curto' ? 'longo' : 'curto' })
-              }
-              style={[styles.restTag, { borderColor: t.primary, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
-              <Ionicons
-                name={r.descanso === 'curto' ? 'cafe-outline' : 'moon-outline'}
-                size={12}
-                color={t.primary}
-              />
-              <Text style={{ color: t.primary, fontSize: 11, fontWeight: '700' }}>
-                {r.descanso === 'curto' ? 'Curto' : 'Longo'}
-              </Text>
-            </Pressable>
-            <NumInput
-              value={r.total}
-              min={1}
-              max={20}
-              editable={!ro}
-              onChange={(n) => edita(r.id, { total: n, usados: Math.min(r.usados, n) })}
-              style={{ minWidth: 42 }}
-            />
             {ro ? null : (
               <IconButton
                 name="trash-outline"
@@ -774,6 +754,37 @@ function RecursosCard() {
                 onPress={() => set(recursos.filter((x) => x.id !== r.id))}
               />
             )}
+          </View>
+          <View style={[styles.row, { marginTop: 6, justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+            <View style={styles.row}>
+              <Pressable
+                disabled={ro}
+                onPress={() =>
+                  edita(r.id, { descanso: r.descanso === 'curto' ? 'longo' : 'curto' })
+                }
+                style={[styles.restTag, { borderColor: t.primary, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                <Ionicons
+                  name={r.descanso === 'curto' ? 'cafe-outline' : 'moon-outline'}
+                  size={12}
+                  color={t.primary}
+                />
+                <Text style={{ color: t.primary, fontSize: 11, fontWeight: '700' }}>
+                  Desc. {r.descanso === 'curto' ? 'Curto' : 'Longo'}
+                </Text>
+              </Pressable>
+              <Label style={{ marginBottom: 0 }}>Total:</Label>
+              <NumInput
+                value={r.total}
+                min={1}
+                max={20}
+                editable={!ro}
+                onChange={(n) => edita(r.id, { total: n, usados: Math.min(r.usados, n) })}
+                style={{ width: 48 }}
+              />
+            </View>
+            <Label style={{ marginBottom: 0 }}>
+              {Math.max(0, r.total - r.usados)}/{r.total} disp.
+            </Label>
           </View>
           <View style={[styles.row, { marginTop: 8, flexWrap: 'wrap' }]}>
             {Array.from({ length: r.total }, (_, i) => {
@@ -793,9 +804,6 @@ function RecursosCard() {
                 </Pressable>
               );
             })}
-            <Label style={{ marginBottom: 0, marginLeft: 'auto' }}>
-              {Math.max(0, r.total - r.usados)}/{r.total} disponíveis
-            </Label>
           </View>
         </View>
       ))}
@@ -933,13 +941,23 @@ function EquipamentosCard() {
             <View style={styles.expHead}>
               <Pressable
                 onPress={() => setAbertoId(open ? null : item.id)}
-                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={t.primary} />
-                <Txt bold style={{ flex: 1, fontSize: 16 }}>
+                style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={t.primary} />
+                <Txt bold style={{ flex: 1, fontSize: 15 }}>
                   {item.nome || 'Novo equipamento'}
                 </Txt>
-                <Label style={{ marginBottom: 0 }}>x{item.qtd || '1'}</Label>
               </Pressable>
+              {ro ? null : (
+                <IconButton
+                  name="trash-outline"
+                  size={19}
+                  color={t.danger}
+                  onPress={() => set(itens.filter((x) => x.id !== item.id))}
+                />
+              )}
+            </View>
+            <View style={[styles.row, { marginTop: 6, flexWrap: 'wrap', gap: 6 }]}>
+              <Label style={{ marginBottom: 0, marginRight: 4 }}>Qtd: x{item.qtd || '1'}</Label>
               <Pressable
                 disabled={ro}
                 onPress={() => edita(item.id, { equipado: !item.equipado })}
@@ -952,11 +970,11 @@ function EquipamentosCard() {
                 ]}>
                 <Text
                   style={{
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: '700',
                     color: item.equipado ? t.onPrimary : t.textSecondary,
                   }}>
-                  {item.equipado ? 'Equip.' : 'Mochila'}
+                  {item.equipado ? 'Equipado' : 'Na Mochila'}
                 </Text>
               </Pressable>
               <Pressable
@@ -968,32 +986,24 @@ function EquipamentosCard() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 3,
-                    borderColor: item.sintonizado ? '#D4AF37' : t.border,
-                    backgroundColor: item.sintonizado ? '#D4AF37' : 'transparent',
+                    borderColor: item.sintonizado ? t.primary : t.border,
+                    backgroundColor: item.sintonizado ? t.primary : 'transparent',
                   },
                 ]}>
                 <Ionicons
                   name="sparkles"
-                  size={10}
-                  color={item.sintonizado ? '#1B1B1F' : t.textSecondary}
+                  size={11}
+                  color={item.sintonizado ? t.onPrimary : t.textSecondary}
                 />
                 <Text
                   style={{
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: '700',
-                    color: item.sintonizado ? '#1B1B1F' : t.textSecondary,
+                    color: item.sintonizado ? t.onPrimary : t.textSecondary,
                   }}>
-                  Sint.
+                  {item.sintonizado ? 'Sintonizado' : 'Sintonizar'}
                 </Text>
               </Pressable>
-              {ro ? null : (
-                <IconButton
-                  name="trash-outline"
-                  size={20}
-                  color={t.danger}
-                  onPress={() => set(itens.filter((x) => x.id !== item.id))}
-                />
-              )}
             </View>
             {open ? (
               <View style={{ gap: 6, marginTop: 8 }}>
@@ -1323,7 +1333,7 @@ export default function PrincipalScreen() {
         <CombatHeader />
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ flexGrow: 1, padding: 12, paddingBottom: insets.bottom + 24 }}>
+          contentContainerStyle={{ flexGrow: 1, padding: 12, paddingBottom: insets.bottom + 84 }}>
           {isDesktop ? (
             <View style={{ gap: 14 }}>
               <Identidade />

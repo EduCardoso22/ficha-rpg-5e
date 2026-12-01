@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Card, Label, SectionTitle, Txt } from '@/components/ficha-ui';
 import { Selector } from '@/components/selector';
@@ -28,6 +29,7 @@ export function LevelUpModal({ visible, onClose }: { visible: boolean; onClose: 
 
 function LevelUpContent({ onClose }: { onClose: () => void }) {
   const t = useTheme();
+  const insets = useSafeAreaInsets();
   const ficha = useFichaStore((s) => s.ficha);
 
   const nivelAtual = ficha?.nivel ?? 1;
@@ -153,14 +155,24 @@ function LevelUpContent({ onClose }: { onClose: () => void }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
-        <View style={[styles.header, { borderColor: t.border, backgroundColor: t.backgroundElement }]}>
-          <Txt bold style={{ fontSize: 19 }}>
+        <View
+          style={[
+            styles.header,
+            {
+              paddingTop: Math.max(14, insets.top + 8),
+              borderColor: t.border,
+              backgroundColor: t.backgroundElement,
+            },
+          ]}>
+          <Txt bold style={{ fontSize: 18, flex: 1 }}>
             Subir de Nível: {nivelAtual} → {novoNivel}
           </Txt>
-          <Button title="Cancelar" variant="ghost" onPress={onClose} />
+          <Button title="Cancelar" variant="ghost" compact onPress={onClose} />
         </View>
 
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, gap: 12 }}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ padding: 14, paddingBottom: insets.bottom + 24, gap: 12 }}>
           <Card>
             <SectionTitle>1. Pontos de Vida e Dado de Vida</SectionTitle>
             <Txt style={{ marginBottom: 8 }}>

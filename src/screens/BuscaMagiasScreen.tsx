@@ -133,15 +133,15 @@ export default function BuscaMagiasScreen({ nivelInicial }: { nivelInicial?: num
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
         <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6, gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={[styles.search, { flex: 1, borderColor: t.border, backgroundColor: t.input }]}>
+            <View style={[styles.search, { flex: 1, minWidth: 0, borderColor: t.border, backgroundColor: t.input }]}>
               <Ionicons name="search" size={18} color={t.textSecondary} />
               <TextInput
                 value={busca}
                 onChangeText={setBusca}
-                placeholder="Buscar magia em Português ou Inglês (ex.: Bola de Fogo / Fireball)"
+                placeholder="Buscar magia em PT ou EN..."
                 placeholderTextColor={t.textSecondary}
                 autoCorrect={false}
-                style={{ flex: 1, color: t.text, fontSize: 14, paddingVertical: 8, marginLeft: 8 }}
+                style={{ flex: 1, minWidth: 0, color: t.text, fontSize: 14, paddingVertical: 8, marginLeft: 8 }}
               />
               {busca ? (
                 <Pressable onPress={() => setBusca('')} hitSlop={8}>

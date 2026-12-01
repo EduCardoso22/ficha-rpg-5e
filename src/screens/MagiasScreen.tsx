@@ -74,9 +74,9 @@ function Cabecalho({
             onPress={() => setField('conjurador.habilidade', h === hab ? '' : h)}
             style={[
               styles.pill,
-              { borderColor: t.primary, backgroundColor: hab === h ? t.primary : 'transparent' },
+              { flex: 1, minWidth: 0, alignItems: 'center', borderColor: t.primary, backgroundColor: hab === h ? t.primary : 'transparent' },
             ]}>
-            <Txt bold style={{ color: hab === h ? t.onPrimary : t.text, fontSize: 13 }}>
+            <Txt bold numberOfLines={1} style={{ color: hab === h ? t.onPrimary : t.text, fontSize: 12.5 }}>
               {ATRIBUTO_NOMES[h]}
             </Txt>
           </Pressable>
@@ -242,9 +242,9 @@ function MagiaItem({
             setAberta(novo);
             if (novo) onExpand(yRef.current);
           }}
-          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <View style={{ flex: 1 }}>
-            <Txt bold style={{ fontSize: 16 }}>{m.nome}</Txt>
+          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Txt bold style={{ fontSize: 15 }}>{m.nome}</Txt>
             <Label style={{ marginBottom: 0 }}>
               {m.fonte}
               {m.escola ? ` · ${m.escola}` : ''}
@@ -252,7 +252,7 @@ function MagiaItem({
               {r?.ritual ? ' · Ritual' : ''}
             </Label>
           </View>
-          <Ionicons name={aberta ? 'chevron-up' : 'chevron-down'} size={18} color={t.textSecondary} />
+          <Ionicons name={aberta ? 'chevron-up' : 'chevron-down'} size={17} color={t.textSecondary} />
         </Pressable>
 
         {!ro ? (
@@ -646,7 +646,7 @@ export default function MagiasScreen() {
             maxWidth: isDesktop ? MaxDesktopWidth : MaxContentWidth,
             alignSelf: 'center',
             padding: 12,
-            paddingBottom: insets.bottom + 24,
+            paddingBottom: insets.bottom + 84,
           }}>
           <Cabecalho soPreparadas={soPreparadas} setSoPreparadas={setSoPreparadas} />
           <View
@@ -682,7 +682,7 @@ export default function MagiasScreen() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pill: { borderWidth: 1.5, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7 },
+  pill: { borderWidth: 1.5, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 7 },
   filterTab: { flex: 1, borderWidth: 1.5, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
   big: { fontSize: 26, fontWeight: '800' },
   spellWrap: { borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 8 },

@@ -85,10 +85,10 @@ export function Selector<T>({ label, placeholder, items, loading, error, onRetry
               <TextInput
                 value={busca}
                 onChangeText={setBusca}
-                placeholder="Buscar nome ou livro (ex.: Humblewood, Ravenloft, Corvum)..."
+                placeholder="Buscar por nome ou livro..."
                 placeholderTextColor={t.textSecondary}
                 autoCorrect={false}
-                style={[styles.search, { flex: 1, margin: 0, borderColor: t.border, backgroundColor: t.input, color: t.text }]}
+                style={[styles.search, { flex: 1, minWidth: 0, margin: 0, borderColor: t.border, backgroundColor: t.input, color: t.text }]}
               />
               {fontesDisponiveis.length > 1 ? (
                 <Pressable

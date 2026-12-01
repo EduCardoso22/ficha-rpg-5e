@@ -155,13 +155,13 @@ export default function FichaLayout() {
               style={[styles.backBtn, { backgroundColor: t.backgroundSelected }]}>
               <Ionicons name="arrow-back" size={18} color={t.text} />
             </Pressable>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text
                 numberOfLines={1}
-                style={{ color: t.text, fontFamily: Fonts.serif, fontSize: 17, fontWeight: '700' }}>
+                style={{ color: t.text, fontFamily: Fonts.serif, fontSize: isDesktop ? 17 : 15.5, fontWeight: '700' }}>
                 {ficha.titulo || 'Ficha'}
               </Text>
-              <Text numberOfLines={1} style={{ color: t.textSecondary, fontSize: 11.5 }}>
+              <Text numberOfLines={1} style={{ color: t.textSecondary, fontSize: 11 }}>
                 {subtitulo}
               </Text>
             </View>
@@ -170,17 +170,17 @@ export default function FichaLayout() {
           {isDesktop ? subTabs : null}
 
           <View style={styles.actionsRow}>
-            <IconButton name="print-outline" size={20} onPress={() => imprimirOuExportarFicha(ficha)} />
-            <IconButton name="code-slash-outline" size={20} onPress={exportarAtual} />
+            <IconButton name="print-outline" size={19} onPress={() => imprimirOuExportarFicha(ficha)} />
+            <IconButton name="code-slash-outline" size={19} onPress={exportarAtual} />
             {!readOnly && !isLocalGuest ? (
               <IconButton
                 name="share-social-outline"
-                size={20}
+                size={19}
                 onPress={() => router.push({ pathname: '/compartilhar', params: { fichaId: id } })}
               />
             ) : null}
             {!readOnly ? (
-              <IconButton name="trash-outline" size={20} color={t.danger} onPress={excluirAtual} />
+              <IconButton name="trash-outline" size={19} color={t.danger} onPress={excluirAtual} />
             ) : null}
           </View>
         </View>
@@ -239,9 +239,9 @@ const styles = StyleSheet.create({
   },
   segBtn: {
     flex: 1,
-    minWidth: 84,
+    minWidth: 0,
     paddingVertical: 7,
-    paddingHorizontal: 14,
+    paddingHorizontal: 8,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -249,6 +249,7 @@ const styles = StyleSheet.create({
   actionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 0,
+    flexShrink: 0,
   },
 });

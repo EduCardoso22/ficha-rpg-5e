@@ -44,7 +44,7 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
         <View style={[styles.sectionAccentPill, { backgroundColor: t.primary }]} />
         <Text style={[styles.section, { color: t.text }]}>{children}</Text>
       </View>
-      {right}
+      {right ? <View style={styles.sectionRightWrap}>{right}</View> : null}
     </View>
   );
 }
@@ -164,7 +164,7 @@ export function NumInput({
       style={[
         styles.num,
         { backgroundColor: t.input, borderColor: t.border, color: t.text, fontFamily: Fonts.mono },
-        big && { fontSize: 22, fontWeight: '800', width: 76 },
+        big && { fontSize: 20, fontWeight: '800', width: 68 },
         style,
       ]}
     />
@@ -213,12 +213,16 @@ export function Button({
   variant = 'primary',
   disabled,
   icon,
+  compact,
+  style,
 }: {
   title: string;
   onPress: () => void;
   variant?: 'primary' | 'ghost' | 'danger';
   disabled?: boolean;
   icon?: keyof typeof Ionicons.glyphMap;
+  compact?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   const t = useTheme();
   const bg = variant === 'primary' ? t.primary : variant === 'danger' ? t.danger : t.backgroundSelected;
@@ -230,10 +234,16 @@ export function Button({
       disabled={disabled}
       style={({ pressed }) => [
         styles.btn,
+        compact && styles.btnCompact,
         { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.5 : pressed ? 0.84 : 1 },
+        style,
       ]}>
-      {icon ? <Ionicons name={icon} size={17} color={fg} /> : null}
-      <Text style={{ color: fg, fontWeight: '700', fontSize: 14 }}>{title}</Text>
+      {icon ? <Ionicons name={icon} size={compact ? 15 : 17} color={fg} /> : null}
+      <Text
+        numberOfLines={1}
+        style={{ color: fg, fontWeight: '700', fontSize: compact ? 13 : 14, flexShrink: 1 }}>
+        {title}
+      </Text>
     </Pressable>
   );
 }
@@ -258,22 +268,41 @@ const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
     borderRadius: Radii.lg,
-    padding: 16,
-    marginBottom: 14,
+    padding: 14,
+    marginBottom: 12,
     shadowColor: '#000',
     shadowOpacity: Platform.OS === 'web' ? 0.28 : 0.16,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  sectionTitleWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  sectionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 10,
+  },
+  sectionTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+    minWidth: 150,
+  },
+  sectionRightWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+  },
   sectionAccentPill: { width: 4, height: 16, borderRadius: 2 },
-  section: { fontFamily: Fonts.serif, fontSize: 17, fontWeight: '700', letterSpacing: 0.2 },
-  label: { fontSize: 11, fontWeight: '700', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.6 },
-  input: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
-  num: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 8, paddingVertical: 6, fontSize: 16, textAlign: 'center', width: 64, maxWidth: '100%' },
-  iconBtn: { padding: 6 },
-  btn: { flexDirection: 'row', gap: 7, borderWidth: 1, borderRadius: Radii.md, paddingVertical: 11, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  section: { fontFamily: Fonts.serif, fontSize: 16.5, fontWeight: '700', letterSpacing: 0.2, flexShrink: 1 },
+  label: { fontSize: 11, fontWeight: '700', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.5 },
+  input: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, minWidth: 0 },
+  num: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 6, paddingVertical: 6, fontSize: 15, textAlign: 'center', width: 60, maxWidth: '100%' },
+  iconBtn: { padding: 5 },
+  btn: { flexDirection: 'row', gap: 6, borderWidth: 1, borderRadius: Radii.md, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
+  btnCompact: { paddingVertical: 8, paddingHorizontal: 11 },
   dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });

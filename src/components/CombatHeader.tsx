@@ -15,17 +15,20 @@ import { fmt, modificador } from '@/utils/calc';
 function BotaoPv({
   icone,
   cor,
+  compact,
   onPress,
   onLongPress,
   disabled,
 }: {
   icone: 'remove' | 'add';
   cor: string;
+  compact?: boolean;
   onPress: () => void;
   onLongPress: () => void;
   disabled: boolean;
 }) {
   const t = useTheme();
+  const sz = compact ? 42 : 50;
   return (
     <Pressable
       onPress={onPress}
@@ -34,9 +37,16 @@ function BotaoPv({
       hitSlop={6}
       style={({ pressed }) => [
         styles.pvBtn,
-        { borderColor: cor, backgroundColor: pressed ? cor : 'transparent', opacity: disabled ? 0.4 : 1 },
+        {
+          width: sz,
+          height: sz,
+          borderRadius: sz / 2,
+          borderColor: cor,
+          backgroundColor: pressed ? cor : 'transparent',
+          opacity: disabled ? 0.4 : 1,
+        },
       ]}>
-      {({ pressed }) => <Ionicons name={icone} size={30} color={pressed ? t.background : cor} />}
+      {({ pressed }) => <Ionicons name={icone} size={compact ? 24 : 28} color={pressed ? t.background : cor} />}
     </Pressable>
   );
 }
@@ -86,21 +96,20 @@ export function CombatHeader() {
         {/* PV */}
         <View style={isDesktop ? { flex: 1.1 } : undefined}>
           <View style={styles.pvRow}>
-            <BotaoPv icone="remove" cor={t.danger} disabled={ro} onPress={() => alterarPv(-1)} onLongPress={() => alterarPv(-5)} />
-            <View style={{ flex: 1, alignItems: 'center' }}>
+            <BotaoPv icone="remove" cor={t.danger} compact={!isDesktop} disabled={ro} onPress={() => alterarPv(-1)} onLongPress={() => alterarPv(-5)} />
+            <View style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
               <Label style={{ marginBottom: 0 }}>Pontos de Vida</Label>
-              <Text style={{ color: corPv, fontFamily: Fonts.mono, fontSize: 34, fontWeight: '900', lineHeight: 40 }}>
+              <Text style={{ color: corPv, fontFamily: Fonts.mono, fontSize: isDesktop ? 34 : 28, fontWeight: '900', lineHeight: isDesktop ? 40 : 33 }}>
                 {pv.atual}
-                <Text style={{ color: t.textSecondary, fontSize: 18, fontWeight: '700' }}>/{pv.total}</Text>
+                <Text style={{ color: t.textSecondary, fontSize: isDesktop ? 18 : 16, fontWeight: '700' }}>/{pv.total}</Text>
               </Text>
-              {pv.temp > 0 ? <Text style={{ color: t.primary, fontWeight: '700', fontSize: 12 }}>+{pv.temp} temporários</Text> : null}
+              {pv.temp > 0 ? <Text style={{ color: t.primary, fontWeight: '700', fontSize: 11.5 }}>+{pv.temp} temp.</Text> : null}
             </View>
-            <BotaoPv icone="add" cor={t.success} disabled={ro} onPress={() => alterarPv(1)} onLongPress={() => alterarPv(5)} />
+            <BotaoPv icone="add" cor={t.success} compact={!isDesktop} disabled={ro} onPress={() => alterarPv(1)} onLongPress={() => alterarPv(5)} />
           </View>
           <View style={[styles.barra, { backgroundColor: t.backgroundSelected }]}>
             <View style={{ width: `${Math.min(100, razao * 100)}%`, height: '100%', backgroundColor: corPv }} />
           </View>
-          {!isDesktop ? <Text style={[styles.dica, { color: t.textSecondary }]}>Segure + ou − para ±5</Text> : null}
         </View>
 
         {/* CA e Iniciativa */}
@@ -109,11 +118,11 @@ export function CombatHeader() {
             disabled={ro}
             onPress={() => setEditaCa(true)}
             style={({ pressed }) => [styles.stat, { backgroundColor: pressed ? t.backgroundSelected : 'transparent' }]}>
-            <View style={styles.shield}>
-              <Ionicons name="shield" size={62} color={t.primary} />
-              <Text style={[styles.shieldTxt, { color: t.onPrimary }]}>{ca}</Text>
+            <View style={isDesktop ? styles.shield : styles.shieldCompact}>
+              <Ionicons name="shield" size={isDesktop ? 62 : 48} color={t.primary} />
+              <Text style={[styles.shieldTxt, !isDesktop && { fontSize: 19, top: 13 }, { color: t.onPrimary }]}>{ca}</Text>
             </View>
-            <Label style={{ marginBottom: 0 }}>Classe de Armadura</Label>
+            <Label style={{ marginBottom: 0, fontSize: 10 }}>CA</Label>
           </Pressable>
 
           <View style={{ alignItems: 'center' }}>
@@ -121,20 +130,15 @@ export function CombatHeader() {
               onPress={() => rolarD20('Iniciativa', ini)}
               onLongPress={() => !ro && setEditaIni(true)}
               style={({ pressed }) => [styles.stat, { backgroundColor: pressed ? t.backgroundSelected : 'transparent' }]}>
-              <View style={[styles.ini, { borderColor: t.primary }]}>
-                <Ionicons name="flash" size={16} color={t.primary} />
-                <Text style={{ color: t.text, fontSize: 26, fontWeight: '900' }}>{fmt(ini)}</Text>
+              <View style={[styles.ini, !isDesktop && styles.iniCompact, { borderColor: t.primary }]}>
+                <Ionicons name="flash" size={isDesktop ? 16 : 14} color={t.primary} />
+                <Text style={{ color: t.text, fontSize: isDesktop ? 26 : 20, fontWeight: '900', fontFamily: Fonts.mono }}>{fmt(ini)}</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <MaterialCommunityIcons name="dice-d20-outline" size={13} color={t.primary} />
-                <Label style={{ marginBottom: 0 }}>Rolar Iniciativa</Label>
+                <MaterialCommunityIcons name="dice-d20-outline" size={12} color={t.primary} />
+                <Label style={{ marginBottom: 0, fontSize: 10 }}>Iniciativa</Label>
               </View>
             </Pressable>
-            {!ro ? (
-              <Pressable onPress={() => setEditaIni(true)} hitSlop={6}>
-                <Text style={{ color: t.textSecondary, fontSize: 10 }}>Editar bônus ({fmt(extra)})</Text>
-              </Pressable>
-            ) : null}
           </View>
         </View>
       </View>
@@ -147,12 +151,12 @@ export function CombatHeader() {
           style={[
             styles.statusChip,
             {
-              borderColor: inspiracao ? '#D4AF37' : t.border,
-              backgroundColor: inspiracao ? '#D4AF37' : 'transparent',
+              borderColor: inspiracao ? t.primary : t.border,
+              backgroundColor: inspiracao ? t.primary : 'transparent',
             },
           ]}>
-          <Ionicons name={inspiracao ? 'star' : 'star-outline'} size={14} color={inspiracao ? '#1B1B1F' : t.textSecondary} />
-          <Text style={{ fontSize: 12, fontWeight: '700', color: inspiracao ? '#1B1B1F' : t.text }}>
+          <Ionicons name={inspiracao ? 'star' : 'star-outline'} size={13} color={inspiracao ? t.onPrimary : t.textSecondary} />
+          <Text style={{ fontSize: 11.5, fontWeight: '700', color: inspiracao ? t.onPrimary : t.text }}>
             Inspiração
           </Text>
         </Pressable>
@@ -169,7 +173,7 @@ export function CombatHeader() {
           <Ionicons name="sparkles" size={13} color={concentrando ? t.onPrimary : t.textSecondary} />
           <Text
             numberOfLines={1}
-            style={{ fontSize: 12, fontWeight: '700', color: concentrando ? t.onPrimary : t.text, maxWidth: 130 }}>
+            style={{ fontSize: 11.5, fontWeight: '700', color: concentrando ? t.onPrimary : t.text, maxWidth: 120 }}>
             {concentrando ? `Conc: ${concentrando}` : 'Concentração'}
           </Text>
         </Pressable>
@@ -181,19 +185,21 @@ export function CombatHeader() {
             {
               borderColor: condicoes.length > 0 || exaustao > 0 ? t.danger : t.border,
               backgroundColor: condicoes.length > 0 || exaustao > 0 ? t.danger : 'transparent',
+              maxWidth: '100%',
             },
           ]}>
           <Ionicons
             name="warning-outline"
-            size={14}
+            size={13}
             color={condicoes.length > 0 || exaustao > 0 ? '#fff' : t.textSecondary}
           />
           <Text
             numberOfLines={1}
             style={{
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: '700',
               color: condicoes.length > 0 || exaustao > 0 ? '#fff' : t.text,
+              flexShrink: 1,
             }}>
             {condicoes.length > 0 || exaustao > 0
               ? `${condicoes.join(', ')}${exaustao > 0 ? ` · Exaustão ${exaustao}` : ''}`
@@ -300,9 +306,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 8,
     paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
+    borderWidth: 1,
     elevation: 4,
     shadowColor: '#000',
     shadowOpacity: 0.15,
@@ -311,12 +315,12 @@ const styles = StyleSheet.create({
   },
   desktopHeroRow: { flexDirection: 'row', alignItems: 'center', gap: 20 },
   pvRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pvBtn: { width: 52, height: 52, borderRadius: 26, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  barra: { height: 7, borderRadius: 4, overflow: 'hidden', marginTop: 4 },
-  dica: { fontSize: 10, textAlign: 'center', marginTop: 2 },
+  pvBtn: { borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  barra: { height: 6, borderRadius: 4, overflow: 'hidden', marginTop: 4 },
   statsRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginTop: 4 },
-  stat: { alignItems: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 12, borderRadius: 14 },
+  stat: { alignItems: 'center', gap: 2, paddingVertical: 2, paddingHorizontal: 10, borderRadius: 12 },
   shield: { width: 68, height: 72, alignItems: 'center', justifyContent: 'center' },
+  shieldCompact: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
   shieldTxt: { position: 'absolute', fontSize: 25, fontWeight: '900', top: 19 },
   ini: {
     height: 64,
@@ -329,6 +333,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 2,
   },
+  iniCompact: {
+    height: 46,
+    minWidth: 58,
+    paddingHorizontal: 8,
+    borderRadius: 23,
+    borderWidth: 2,
+  },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 6 },
   statusChip: {
     flexDirection: 'row',
@@ -336,13 +347,13 @@ const styles = StyleSheet.create({
     gap: 4,
     borderWidth: 1.5,
     borderRadius: 14,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 4,
   },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 18 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 16 },
   modalCard: { width: '100%', maxWidth: 460, alignSelf: 'center', borderRadius: 18, borderWidth: 1, padding: 16, gap: 10 },
-  input: { flex: 1, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15 },
-  exChip: { flex: 1, borderWidth: 1.5, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
+  input: { flex: 1, minWidth: 0, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15 },
+  exChip: { flex: 1, minWidth: 0, borderWidth: 1.5, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 2, alignItems: 'center' },
   condGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   condChip: { borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 6 },
 });

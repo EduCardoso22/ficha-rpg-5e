@@ -1,6 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Card, IconButton, Label, SectionTitle, Txt } from '@/components/ficha-ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -93,8 +94,9 @@ function avaliarAlertasCondicoes(ficha: Ficha | null, res: ResultadoRolagem | nu
   return { avisos, sugerirDesvantagem, sugerirVantagem };
 }
 
-export function DiceRollerOverlay() {
+export function DiceRollerOverlay({ hideFab }: { hideFab?: boolean } = {}) {
   const t = useTheme();
+  const insets = useSafeAreaInsets();
   const {
     ultima,
     historico,
@@ -273,11 +275,11 @@ export function DiceRollerOverlay() {
                   <View
                     style={[
                       styles.condAlertBox,
-                      { borderColor: '#D97706', backgroundColor: t.background },
+                      { borderColor: t.danger, backgroundColor: t.background },
                     ]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                      <Ionicons name="alert-circle" size={16} color="#D97706" />
-                      <Txt bold style={{ color: '#D97706', fontSize: 13 }}>
+                      <Ionicons name="alert-circle" size={16} color={t.danger} />
+                      <Txt bold style={{ color: t.danger, fontSize: 13 }}>
                         Condições Ativas na Ficha
                       </Txt>
                     </View>
@@ -427,14 +429,20 @@ export function DiceRollerOverlay() {
       </Modal>
 
       {/* Botão Flutuante (FAB) de Bandeja de Dados */}
-      <Pressable
-        onPress={() => setBandejaAberta(true)}
-        style={({ pressed }) => [
-          styles.fab,
-          { backgroundColor: t.primary, opacity: pressed ? 0.85 : 1 },
-        ]}>
-        <MaterialCommunityIcons name="dice-d20" size={26} color={t.onPrimary} />
-      </Pressable>
+      {!hideFab ? (
+        <Pressable
+          onPress={() => setBandejaAberta(true)}
+          style={({ pressed }) => [
+            styles.fab,
+            {
+              bottom: Math.max(18, insets.bottom + 14),
+              backgroundColor: t.primary,
+              opacity: pressed ? 0.85 : 1,
+            },
+          ]}>
+          <MaterialCommunityIcons name="dice-d20" size={26} color={t.onPrimary} />
+        </Pressable>
+      ) : null}
 
       {/* Modal da Bandeja de Dados Livre e Histórico */}
       <Modal
@@ -443,7 +451,15 @@ export function DiceRollerOverlay() {
         animationType="slide"
         onRequestClose={() => setBandejaAberta(false)}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+          <View
+            style={[
+              styles.modalCard,
+              {
+                paddingBottom: Math.max(16, insets.bottom + 12),
+                backgroundColor: t.backgroundElement,
+                borderColor: t.border,
+              },
+            ]}>
             <View style={styles.modalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <MaterialCommunityIcons name="dice-d20" size={22} color={t.primary} />
@@ -612,6 +628,7 @@ const styles = StyleSheet.create({
     top: 12,
     zIndex: 40,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
     padding: 12,
@@ -622,18 +639,18 @@ const styles = StyleSheet.create({
   rollActionBtn: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
   resultOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.62)',
+    backgroundColor: 'rgba(0,0,0,0.65)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: 16,
   },
   resultCard: {
     width: '100%',
     maxWidth: 420,
     borderRadius: 20,
     borderWidth: 2,
-    padding: 18,
-    gap: 12,
+    padding: 16,
+    gap: 10,
     elevation: 10,
     shadowColor: '#000',
     shadowOpacity: 0.35,
@@ -730,10 +747,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, padding: 16, gap: 10 },
+  modalCard: { maxHeight: '88%', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, padding: 16, gap: 10 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  diceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  dieBtn: { flex: 1, minWidth: 44, borderWidth: 1.5, borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
-  input: { flex: 1, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 16 },
+  diceRow: { flexDirection: 'row', gap: 6 },
+  dieBtn: { flex: 1, minWidth: 0, borderWidth: 1.5, borderRadius: 10, paddingVertical: 9, alignItems: 'center' },
+  input: { flex: 1, minWidth: 0, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15 },
   histCard: { flexDirection: 'row', alignItems: 'center', padding: 10, marginBottom: 6 },
 });

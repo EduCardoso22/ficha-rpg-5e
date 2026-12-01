@@ -144,7 +144,7 @@ export default function LoreScreen() {
             maxWidth: MaxContentWidth,
             alignSelf: 'center',
             padding: 12,
-            paddingBottom: insets.bottom + 24,
+            paddingBottom: insets.bottom + 84,
           }}>
           <Card>
             <SectionTitle>Aparência</SectionTitle>
@@ -160,7 +160,7 @@ export default function LoreScreen() {
             <Pressable
               onPress={() => setMostrarFisicos((v) => !v)}
               style={[styles.toggleRow, { borderColor: t.border }]}>
-              <Txt style={{ fontSize: 13, color: t.textSecondary }}>
+              <Txt style={{ flex: 1, paddingRight: 8, fontSize: 13, color: t.textSecondary }}>
                 Detalhes físicos opcionais (idade, altura, peso, olhos...)
               </Txt>
               <Ionicons
@@ -172,14 +172,14 @@ export default function LoreScreen() {
             {mostrarFisicos ? (
               <View style={{ marginTop: 8, gap: 8 }}>
                 <View style={styles.row}>
-                  <FieldText path="lore.idade" label="Idade" style={{ flex: 1 }} />
-                  <FieldText path="lore.altura" label="Altura" style={{ flex: 1 }} />
-                  <FieldText path="lore.peso" label="Peso" style={{ flex: 1 }} />
+                  <FieldText path="lore.idade" label="Idade" style={{ flex: 1, minWidth: 0 }} />
+                  <FieldText path="lore.altura" label="Altura" style={{ flex: 1, minWidth: 0 }} />
+                  <FieldText path="lore.peso" label="Peso" style={{ flex: 1, minWidth: 0 }} />
                 </View>
                 <View style={styles.row}>
-                  <FieldText path="lore.olhos" label="Olhos" style={{ flex: 1 }} />
-                  <FieldText path="lore.pele" label="Pele" style={{ flex: 1 }} />
-                  <FieldText path="lore.cabelos" label="Cabelos" style={{ flex: 1 }} />
+                  <FieldText path="lore.olhos" label="Olhos" style={{ flex: 1, minWidth: 0 }} />
+                  <FieldText path="lore.pele" label="Pele" style={{ flex: 1, minWidth: 0 }} />
+                  <FieldText path="lore.cabelos" label="Cabelos" style={{ flex: 1, minWidth: 0 }} />
                 </View>
               </View>
             ) : null}

@@ -82,22 +82,22 @@ function FichaCard({
             {ficha.lore?.avatar ? (
               <Image source={{ uri: ficha.lore.avatar }} style={StyleSheet.absoluteFill} contentFit="cover" />
             ) : (
-              <Text style={{ color: t.text, fontFamily: Fonts.serif, fontWeight: '700', fontSize: 16 }}>
+              <Text style={{ color: t.text, fontFamily: Fonts.serif, fontWeight: '700', fontSize: 15 }}>
                 {(ficha.titulo || 'SN').slice(0, 2).toUpperCase()}
               </Text>
             )}
           </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Txt serif bold numberOfLines={1} style={{ fontSize: 18 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Txt serif bold numberOfLines={1} style={{ fontSize: isDesktop ? 18 : 16.5 }}>
               {ficha.titulo || 'Sem nome'}
             </Txt>
-            <Text numberOfLines={1} style={{ color: t.textSecondary, fontSize: 12.5 }}>
+            <Text numberOfLines={1} style={{ color: t.textSecondary, fontSize: 12 }}>
               {[ficha.raca, ficha.classe, ficha.subclasse ? `(${ficha.subclasse})` : ''].filter(Boolean).join(' · ') || 'Sem classe definida'}
               {compartilhada ? ` · ${ficha.ownerEmail}` : ''}
             </Text>
           </View>
           <View style={[styles.lvlPill, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
-            <Text style={{ color: t.text, fontSize: 11.5, fontWeight: '800' }}>Nv {ficha.nivel}</Text>
+            <Text style={{ color: t.text, fontSize: 11, fontWeight: '800' }}>Nv {ficha.nivel}</Text>
           </View>
         </View>
 
@@ -135,12 +135,18 @@ function FichaCard({
         </View>
 
         <View style={[styles.cardFooter, { borderTopColor: t.border }]}>
-          <Text style={{ fontSize: 12, color: t.textSecondary }}>
+          <Text style={{ fontSize: 12, color: t.textSecondary, flexShrink: 1 }} numberOfLines={1}>
             {compartilhada ? 'Modo leitura' : 'Abrir grimório'}
           </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             {podePublicar ? (
-              <IconButton name="cloud-upload-outline" size={17} color={t.primary} onPress={onPublicar} />
+              <Pressable
+                onPress={onPublicar}
+                hitSlop={6}
+                style={[styles.publishChip, { borderColor: t.border, backgroundColor: t.backgroundSelected }]}>
+                <Ionicons name="cloud-upload-outline" size={14} color={t.primary} />
+                <Text style={{ fontSize: 11, fontWeight: '700', color: t.primary }}>Publicar</Text>
+              </Pressable>
             ) : null}
             <IconButton name="copy-outline" size={17} color={t.textSecondary} onPress={onDuplicar} />
             <IconButton name="code-slash-outline" size={17} color={t.textSecondary} onPress={onExportar} />
@@ -342,20 +348,21 @@ export default function FichasScreen() {
   return (
     <SafeAreaView edges={['left', 'right']} style={[styles.safe, { backgroundColor: t.background }]}>
       <View style={[styles.container, { maxWidth: isDesktop ? MaxDesktopWidth : MaxContentWidth }]}>
-        <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: insets.bottom + 24, gap: 16 }}>
+        <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 24, gap: 14 }}>
           {/* Hero Atmosferico Santuario Noturno */}
           <View
             style={[
               styles.heroBar,
+              !isDesktop && { padding: 14 },
               {
                 backgroundColor: t.backgroundElement,
                 borderColor: t.border,
               },
             ]}>
             <View style={isDesktop ? styles.heroRowDesktop : styles.heroColMobile}>
-              <View style={{ flex: 1, gap: 3 }}>
+              <View style={{ flex: isDesktop ? 1 : undefined, gap: 2 }}>
                 <Label style={{ color: t.primary, marginBottom: 0 }}>GRIMÓRIO DE PERSONAGENS</Label>
-                <Txt serif bold style={{ fontSize: isDesktop ? 26 : 21 }}>
+                <Txt serif bold style={{ fontSize: isDesktop ? 26 : 20 }}>
                   Salão da Companhia
                 </Txt>
                 {isDesktop ? (
@@ -365,46 +372,43 @@ export default function FichasScreen() {
                 ) : null}
               </View>
 
-              <TutorialTarget id="fichas-nova" style={styles.heroActions}>
-                <Button title="Novo Herói" icon="add-circle-outline" onPress={() => router.push('/nova-ficha')} />
+              <TutorialTarget
+                id="fichas-nova"
+                style={isDesktop ? styles.heroActionsDesktop : styles.heroActionsMobile}>
+                <Button
+                  title="Novo Herói"
+                  icon="add-circle-outline"
+                  compact={!isDesktop}
+                  style={!isDesktop ? styles.mobileActionCell : undefined}
+                  onPress={() => router.push('/nova-ficha')}
+                />
                 <Button
                   title="Acervo"
                   icon="library-outline"
                   variant="ghost"
+                  compact={!isDesktop}
+                  style={!isDesktop ? styles.mobileActionCell : undefined}
                   onPress={() => abrirModalAcervo('oneshot')}
                 />
                 <Button
                   title="Importar"
                   icon="code-slash-outline"
                   variant="ghost"
+                  compact={!isDesktop}
+                  style={!isDesktop ? styles.mobileActionCell : undefined}
                   onPress={() => {
                     setJsonText('');
                     setModalMode('import');
                   }}
                 />
-                <Pressable
+                <Button
+                  title={codigoMesa ? `Sala: ${codigoMesa}` : 'Abrir Mesa'}
+                  icon="dice-outline"
+                  variant={codigoMesa ? 'primary' : 'ghost'}
+                  compact={!isDesktop}
+                  style={!isDesktop ? styles.mobileActionCell : undefined}
                   onPress={() => router.navigate('/(tabs)/mesa')}
-                  style={[
-                    styles.mesaShortcut,
-                    {
-                      borderColor: codigoMesa ? t.primary : t.border,
-                      backgroundColor: codigoMesa ? t.primary : t.backgroundSelected,
-                    },
-                  ]}>
-                  <Ionicons
-                    name="dice-outline"
-                    size={17}
-                    color={codigoMesa ? t.onPrimary : t.primary}
-                  />
-                  <Text
-                    style={{
-                      color: codigoMesa ? t.onPrimary : t.text,
-                      fontWeight: '700',
-                      fontSize: 13,
-                    }}>
-                    {codigoMesa ? `Mesa: ${codigoMesa}` : 'Abrir Mesa'}
-                  </Text>
-                </Pressable>
+                />
               </TutorialTarget>
             </View>
           </View>
@@ -415,21 +419,6 @@ export default function FichasScreen() {
             <ActivityIndicator color={t.primary} style={{ marginTop: 32 }} />
           ) : (
             <View style={styles.mobileStack}>
-              {!isDesktop ? (
-                <View style={styles.summaryRow}>
-                  <View style={[styles.summaryChip, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
-                    <Label style={{ marginBottom: 0 }}>Minhas: {minhas.length}</Label>
-                  </View>
-                  <Pressable
-                    onPress={() => router.navigate('/(tabs)/mesa')}
-                    style={[styles.summaryChip, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
-                    <Label style={{ marginBottom: 0, color: codigoMesa ? t.primary : t.textSecondary }}>
-                      {codigoMesa ? `Sala Ativa: ${codigoMesa}` : 'Ir para Sala de Mesa'}
-                    </Label>
-                  </Pressable>
-                </View>
-              ) : null}
-
               {minhas.length === 0 && compartilhadas.length === 0 ? (
                 <Card accent style={styles.emptyCard}>
                   <View style={[styles.emptyIcon, { backgroundColor: t.backgroundSelected, borderColor: t.primary }]}>
@@ -438,17 +427,17 @@ export default function FichasScreen() {
                   <Txt serif bold style={{ fontSize: 20, textAlign: 'center' }}>
                     Nenhum herói no salão
                   </Txt>
-                  <Txt style={{ color: t.textSecondary, textAlign: 'center', maxWidth: 420 }}>
+                  <Txt style={{ color: t.textSecondary, textAlign: 'center', maxWidth: 420, fontSize: 13.5 }}>
                     Crie sua ficha do zero, escolha um personagem de One-Shot pronto para jogar ou explore o Acervo da Comunidade.
                   </Txt>
-                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <View style={{ width: '100%', maxWidth: 340, gap: 8, marginTop: 4 }}>
                     <Button
                       title="Criar Primeiro Herói"
                       icon="add-circle-outline"
                       onPress={() => router.push('/nova-ficha')}
                     />
                     <Button
-                      title="Personagens Prontos"
+                      title="Personagens Prontos e Acervo"
                       icon="library-outline"
                       variant="ghost"
                       onPress={() => abrirModalAcervo('oneshot')}
@@ -468,16 +457,7 @@ export default function FichasScreen() {
 
               {minhas.length > 0 ? (
                 <View>
-                  <SectionTitle
-                    right={
-                      !ehConvidadoLocal ? (
-                        <Text style={{ color: t.textSecondary, fontSize: 11.5 }}>
-                          Use o ícone de nuvem no card para publicar no Acervo
-                        </Text>
-                      ) : undefined
-                    }>
-                    Meus Personagens ({minhas.length})
-                  </SectionTitle>
+                  <SectionTitle>Meus Personagens ({minhas.length})</SectionTitle>
                   <View style={styles.cardsGrid}>
                     {minhas.map((f) => (
                       <FichaCard
@@ -527,21 +507,28 @@ export default function FichasScreen() {
         transparent
         animationType="fade"
         onRequestClose={() => setAcervoAberto(false)}>
-        <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalOverlay,
+            {
+              paddingTop: Math.max(16, insets.top + 8),
+              paddingBottom: Math.max(16, insets.bottom + 8),
+            },
+          ]}>
           <View
             style={[
               styles.acervoModalCard,
               {
-                maxHeight: Math.min(720, height - 48),
+                maxHeight: Math.min(720, height - Math.max(40, insets.top + insets.bottom + 24)),
                 backgroundColor: t.backgroundElement,
                 borderColor: t.border,
               },
             ]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Label style={{ color: t.primary, marginBottom: 0 }}>CLONAR EM 1 CLIQUE</Label>
-                <Txt serif bold style={{ fontSize: 20 }}>
-                  Personagens Prontos e Acervo
+                <Txt serif bold numberOfLines={1} style={{ fontSize: 19 }}>
+                  Acervo de Heróis
                 </Txt>
               </View>
               <IconButton name="close" size={22} color={t.textSecondary} onPress={() => setAcervoAberto(false)} />
@@ -559,16 +546,18 @@ export default function FichasScreen() {
                 ]}>
                 <Ionicons
                   name="flash-outline"
-                  size={15}
+                  size={14}
                   color={abaAcervo === 'oneshot' ? t.onPrimary : t.text}
                 />
                 <Text
+                  numberOfLines={1}
                   style={{
                     color: abaAcervo === 'oneshot' ? t.onPrimary : t.text,
                     fontWeight: '700',
                     fontSize: 12.5,
+                    flexShrink: 1,
                   }}>
-                  One-Shot Prontos ({TEMPLATES_ONESHOT.length})
+                  Prontos ({TEMPLATES_ONESHOT.length})
                 </Text>
               </Pressable>
 
@@ -586,16 +575,18 @@ export default function FichasScreen() {
                 ]}>
                 <Ionicons
                   name="people-outline"
-                  size={15}
+                  size={14}
                   color={abaAcervo === 'comunidade' ? t.onPrimary : t.text}
                 />
                 <Text
+                  numberOfLines={1}
                   style={{
                     color: abaAcervo === 'comunidade' ? t.onPrimary : t.text,
                     fontWeight: '700',
                     fontSize: 12.5,
+                    flexShrink: 1,
                   }}>
-                  Acervo da Comunidade
+                  Comunidade
                 </Text>
               </Pressable>
             </View>
@@ -603,7 +594,7 @@ export default function FichasScreen() {
             <TextInput
               value={buscaAcervo}
               onChangeText={setBuscaAcervo}
-              placeholder="Filtrar por classe, raça, nome ou papel..."
+              placeholder="Filtrar por classe, raça ou nome..."
               placeholderTextColor={t.textSecondary}
               style={[styles.searchInput, { borderColor: t.border, backgroundColor: t.input, color: t.text }]}
             />
@@ -619,26 +610,25 @@ export default function FichasScreen() {
                     <View
                       key={tpl.id}
                       style={[styles.acervoItem, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Txt serif bold style={{ fontSize: 16 }}>
-                            {tpl.ficha.titulo}
-                          </Txt>
-                          <Text style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>
-                            {[tpl.ficha.raca, tpl.ficha.classe, `Nv ${tpl.ficha.nivel}`].filter(Boolean).join(' · ')} · {tpl.papel}
-                          </Text>
-                        </View>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <Txt serif bold style={{ fontSize: 16, flexShrink: 1 }}>
+                          {tpl.ficha.titulo}
+                        </Txt>
                         <View style={[styles.lvlPill, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
                           <Text style={{ color: t.text, fontSize: 11, fontWeight: '800', fontFamily: Fonts.mono }}>
                             PV {tpl.ficha.pv?.total} · CA {tpl.ficha.ca}
                           </Text>
                         </View>
                       </View>
+                      <Text style={{ color: t.primary, fontSize: 12, fontWeight: '700' }}>
+                        {[tpl.ficha.raca, tpl.ficha.classe, `Nv ${tpl.ficha.nivel}`].filter(Boolean).join(' · ')} · {tpl.papel}
+                      </Text>
                       <Txt style={{ color: t.textSecondary, fontSize: 12.5 }}>{tpl.resumo}</Txt>
-                      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 }}>
+                      <View style={{ marginTop: 4 }}>
                         <Button
                           title={clonandoId === tpl.id ? 'Clonando...' : 'Usar esta Ficha'}
                           icon="download-outline"
+                          compact
                           disabled={clonandoId !== null}
                           onPress={() => void clonarTemplateOneShot(tpl)}
                         />
@@ -651,10 +641,10 @@ export default function FichasScreen() {
               ) : erroAcervo ? (
                 <Txt style={{ color: t.danger, textAlign: 'center', paddingVertical: 20 }}>{erroAcervo}</Txt>
               ) : comunidadeFiltrada.length === 0 ? (
-                <View style={{ alignItems: 'center', paddingVertical: 24, gap: 6 }}>
-                  <Txt bold>Nenhuma ficha da comunidade encontrada</Txt>
+                <View style={{ alignItems: 'center', paddingVertical: 20, gap: 6 }}>
+                  <Txt bold style={{ textAlign: 'center' }}>Nenhuma ficha da comunidade encontrada</Txt>
                   <Txt style={{ color: t.textSecondary, fontSize: 12.5, textAlign: 'center' }}>
-                    Seja o primeiro a publicar um herói clicando no ícone de nuvem em qualquer uma das suas fichas!
+                    Seja o primeiro a publicar um herói tocando em Publicar no rodapé de qualquer uma das suas fichas!
                   </Txt>
                 </View>
               ) : (
@@ -665,7 +655,7 @@ export default function FichasScreen() {
                       key={item.id}
                       style={[styles.acervoItem, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                        <View style={{ flex: 1, gap: 2 }}>
+                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                           <Txt serif bold style={{ fontSize: 16 }}>
                             {item.titulo}
                           </Txt>
@@ -690,10 +680,11 @@ export default function FichasScreen() {
                       {item.descricao ? (
                         <Txt style={{ color: t.textSecondary, fontSize: 12.5 }}>{item.descricao}</Txt>
                       ) : null}
-                      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 }}>
+                      <View style={{ marginTop: 4 }}>
                         <Button
                           title={clonandoId === item.id ? 'Clonando...' : 'Clonar para Minhas Fichas'}
                           icon="download-outline"
+                          compact
                           disabled={clonandoId !== null}
                           onPress={() => void clonarItemComunidade(item)}
                         />
@@ -823,86 +814,91 @@ const styles = StyleSheet.create({
   },
   heroRowDesktop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 20 },
   heroColMobile: { gap: 12 },
-  heroActions: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  mobileStack: { gap: 16 },
+  heroActionsDesktop: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  heroActionsMobile: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  mobileActionCell: { width: '48%', flexGrow: 1 },
+  mobileStack: { gap: 14 },
   initialsBadge: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
+    width: 42,
+    height: 42,
+    borderRadius: 12,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    flexShrink: 0,
   },
   lvlPill: {
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 3,
+    flexShrink: 0,
   },
   tacticalGrid: { flexDirection: 'row', gap: 8 },
   tacticalBox: {
     flex: 1,
+    minWidth: 0,
     borderRadius: 12,
-    paddingVertical: 7,
+    paddingVertical: 6,
     alignItems: 'center',
     gap: 1,
   },
   hpMiniTrack: { height: 7, borderRadius: 999, overflow: 'hidden', width: '100%' },
-  summaryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  summaryChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
-  emptyCard: { alignItems: 'center', paddingVertical: 32, gap: 10 },
+  emptyCard: { alignItems: 'center', paddingVertical: 28, gap: 10 },
   emptyIcon: {
-    width: 68,
-    height: 68,
+    width: 64,
+    height: 64,
     borderRadius: 20,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   cardsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   gridCardWrap: { width: '48.6%', minWidth: 270, flexGrow: 1 },
   fullCardWrap: { width: '100%' },
-  card: { gap: 12, marginBottom: 0 },
-  cardTopRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  card: { gap: 10, marginBottom: 0 },
+  cardTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     borderTopWidth: 1,
     paddingTop: 8,
   },
-  mesaShortcut: {
+  publishChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
     borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
   },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'center', padding: 16 },
-  modalCard: { width: '100%', maxWidth: 520, alignSelf: 'center', borderRadius: 20, borderWidth: 1, padding: 18, gap: 10 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'center', paddingHorizontal: 14 },
+  modalCard: { width: '100%', maxWidth: 520, alignSelf: 'center', borderRadius: 20, borderWidth: 1, padding: 16, gap: 10 },
   acervoModalCard: {
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
     borderRadius: 20,
     borderWidth: 1,
-    padding: 18,
-    gap: 12,
+    padding: 16,
+    gap: 10,
   },
   tabPill: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     borderWidth: 1,
     borderRadius: 12,
     paddingVertical: 9,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
   },
   searchInput: {
     borderWidth: 1,

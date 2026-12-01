@@ -144,6 +144,7 @@ export default function MesaScreen() {
     limparLootColetados,
     rolarD20,
     rolarFormula,
+    setBandejaAberta,
   } = useDiceStore();
 
   const [papelMesa, setPapelMesa] = useState<'jogador' | 'mestre'>('jogador');
@@ -306,55 +307,73 @@ export default function MesaScreen() {
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
-          padding: 14,
-          paddingBottom: insets.bottom + 84,
+          padding: 12,
+          paddingBottom: insets.bottom + 28,
           width: '100%',
           maxWidth: isDesktop ? MaxDesktopWidth : MaxContentWidth,
           alignSelf: 'center',
-          gap: 14,
+          gap: 12,
         }}>
         {/* CABECALHO DE CONEXAO E PAPEL NA SESSAO */}
-        <Card>
+        <Card style={{ marginBottom: 0 }}>
           <View style={isDesktop ? styles.topRowDesktop : styles.topColMobile}>
-            <View style={{ flex: 1, gap: 3 }}>
+            <View style={{ flex: isDesktop ? 1 : undefined, gap: 2 }}>
               <Label style={{ color: t.primary, marginBottom: 0 }}>SESSÃO MULTIPLAYER EM TEMPO REAL</Label>
               <Txt serif bold style={{ fontSize: isDesktop ? 24 : 20 }}>
                 {codigoMesa ? `Sala ${codigoMesa}` : 'Mesa de RPG'}
               </Txt>
-              <Txt style={{ color: t.textSecondary, fontSize: 13 }}>
+              <Txt style={{ color: t.textSecondary, fontSize: 12.5 }}>
                 Iniciativa compartilhada, monstros com PV oculto, baú de recompensas e rolagens ao vivo.
               </Txt>
             </View>
 
             <TutorialTarget
               id="mesa-conexao"
-              style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <TextInput
-                value={codigoMesa ?? inputMesa}
-                editable={!codigoMesa}
-                onChangeText={setInputMesa}
-                placeholder="Ex.: MESA-D20"
-                placeholderTextColor={t.textSecondary}
-                autoCapitalize="characters"
-                style={[inputStyle, { minWidth: 150 }]}
-              />
+              style={isDesktop ? styles.connectDesktop : styles.connectMobile}>
               {codigoMesa ? (
-                <>
-                  <Button title="Copiar" icon="copy-outline" variant="ghost" onPress={copiarCodigoSala} />
-                  <Button title="Sair" variant="danger" onPress={desconectarMesa} />
-                </>
-              ) : (
-                <>
+                <View style={styles.connectRow}>
                   <Button
-                    title="Entrar"
-                    icon="enter-outline"
-                    onPress={entrarNaSalaComoJogador}
-                    disabled={!inputMesa.trim()}
+                    title={`Copiar (${codigoMesa})`}
+                    icon="copy-outline"
+                    variant="ghost"
+                    compact={!isDesktop}
+                    style={!isDesktop ? { flex: 1 } : undefined}
+                    onPress={copiarCodigoSala}
                   />
                   <Button
-                    title="Criar Sala (Mestre)"
+                    title="Sair"
+                    icon="exit-outline"
+                    variant="danger"
+                    compact={!isDesktop}
+                    style={!isDesktop ? { flex: 0.7 } : undefined}
+                    onPress={desconectarMesa}
+                  />
+                </View>
+              ) : (
+                <>
+                  <View style={styles.connectRow}>
+                    <TextInput
+                      value={inputMesa}
+                      onChangeText={setInputMesa}
+                      placeholder="Código (ex.: MESA-D20)"
+                      placeholderTextColor={t.textSecondary}
+                      autoCapitalize="characters"
+                      style={[inputStyle, { flex: 1, minWidth: isDesktop ? 170 : 0 }]}
+                    />
+                    <Button
+                      title="Entrar"
+                      icon="enter-outline"
+                      compact={!isDesktop}
+                      onPress={entrarNaSalaComoJogador}
+                      disabled={!inputMesa.trim()}
+                    />
+                  </View>
+                  <Button
+                    title="Criar Nova Sala (Mestre)"
                     icon="shield-half-outline"
                     variant="ghost"
+                    compact={!isDesktop}
+                    style={!isDesktop ? { width: '100%' } : undefined}
                     onPress={criarSalaComoMestre}
                   />
                 </>
@@ -365,8 +384,8 @@ export default function MesaScreen() {
           <View style={[styles.divider, { backgroundColor: t.border }]} />
 
           {/* Papel na Sessao (Travado em 1 unico Mestre por sala) + Som + Rolagem Oculta */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          <View style={isDesktop ? styles.controlsRowDesktop : styles.controlsColMobile}>
+            <View style={[styles.roleRow, !isDesktop && { width: '100%' }]}>
               {visaoMestrePermitida ? (
                 <>
                   {(['jogador', 'mestre'] as const).map((p) => {
@@ -380,6 +399,7 @@ export default function MesaScreen() {
                         }}
                         style={[
                           styles.rolePill,
+                          !isDesktop && { flex: 1, justifyContent: 'center' },
                           {
                             borderColor: ativo ? t.primary : t.border,
                             backgroundColor: ativo ? t.primary : t.backgroundSelected,
@@ -390,13 +410,21 @@ export default function MesaScreen() {
                           size={14}
                           color={ativo ? t.onPrimary : t.text}
                         />
-                        <Text style={{ color: ativo ? t.onPrimary : t.text, fontWeight: '700', fontSize: 12.5 }}>
-                          {p === 'mestre' ? 'Visão do Mestre' : 'Visão de Jogador'}
+                        <Text
+                          numberOfLines={1}
+                          style={{ color: ativo ? t.onPrimary : t.text, fontWeight: '700', fontSize: 12.5, flexShrink: 1 }}>
+                          {p === 'mestre'
+                            ? isDesktop
+                              ? 'Visão do Mestre'
+                              : 'Mestre'
+                            : isDesktop
+                              ? 'Visão de Jogador'
+                              : 'Jogador'}
                         </Text>
                       </Pressable>
                     );
                   })}
-                  {souMestreDaSala ? (
+                  {souMestreDaSala && isDesktop ? (
                     <Pressable
                       onPress={() => void liberarCargoMestre()}
                       style={[styles.rolePill, { borderColor: t.border, backgroundColor: t.backgroundSelected }]}>
@@ -412,11 +440,12 @@ export default function MesaScreen() {
                   <View
                     style={[
                       styles.rolePill,
+                      !isDesktop && { flex: 1, justifyContent: 'center' },
                       { borderColor: t.primary, backgroundColor: t.primary },
                     ]}>
                     <Ionicons name="person" size={14} color={t.onPrimary} />
-                    <Text style={{ color: t.onPrimary, fontWeight: '700', fontSize: 12.5 }}>
-                      Visão de Jogador
+                    <Text numberOfLines={1} style={{ color: t.onPrimary, fontWeight: '700', fontSize: 12.5 }}>
+                      Jogador
                     </Text>
                   </View>
 
@@ -425,22 +454,24 @@ export default function MesaScreen() {
                       onPress={() => void assumirMestreDaSala()}
                       style={[
                         styles.rolePill,
+                        !isDesktop && { flex: 1, justifyContent: 'center' },
                         { borderColor: t.primary, backgroundColor: t.backgroundSelected },
                       ]}>
                       <Ionicons name="shield-half-outline" size={14} color={t.primary} />
-                      <Text style={{ color: t.primary, fontWeight: '700', fontSize: 12.5 }}>
-                        Assumir como Mestre
+                      <Text numberOfLines={1} style={{ color: t.primary, fontWeight: '700', fontSize: 12, flexShrink: 1 }}>
+                        Assumir Mestre
                       </Text>
                     </Pressable>
                   ) : (
                     <View
                       style={[
                         styles.rolePill,
+                        !isDesktop && { flex: 1.2, justifyContent: 'center' },
                         { borderColor: t.border, backgroundColor: t.backgroundSelected },
                       ]}>
                       <Ionicons name="lock-closed-outline" size={13} color={t.textSecondary} />
-                      <Text style={{ color: t.textSecondary, fontWeight: '700', fontSize: 12 }}>
-                        Mestre da Sala: {dadosMesa?.mestreNome || 'Definido'}
+                      <Text numberOfLines={1} style={{ color: t.textSecondary, fontWeight: '700', fontSize: 12, flexShrink: 1 }}>
+                        Mestre: {dadosMesa?.mestreNome || 'Definido'}
                       </Text>
                     </View>
                   )}
@@ -448,11 +479,12 @@ export default function MesaScreen() {
               )}
             </View>
 
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <View style={[styles.roleRow, !isDesktop && { width: '100%' }]}>
               <Pressable
                 onPress={toggleEfeitos}
                 style={[
                   styles.rolePill,
+                  !isDesktop && { flex: 1, justifyContent: 'center' },
                   {
                     borderColor: efeitosAtivos ? t.primary : t.border,
                     backgroundColor: t.backgroundSelected,
@@ -463,8 +495,10 @@ export default function MesaScreen() {
                   size={15}
                   color={efeitosAtivos ? t.primary : t.textSecondary}
                 />
-                <Text style={{ color: efeitosAtivos ? t.text : t.textSecondary, fontWeight: '700', fontSize: 12 }}>
-                  {efeitosAtivos ? 'Som/Vibração Ativos' : 'Mudo'}
+                <Text
+                  numberOfLines={1}
+                  style={{ color: efeitosAtivos ? t.text : t.textSecondary, fontWeight: '700', fontSize: 12, flexShrink: 1 }}>
+                  {efeitosAtivos ? 'Som/Vibração' : 'Mudo'}
                 </Text>
               </Pressable>
 
@@ -473,6 +507,7 @@ export default function MesaScreen() {
                   onPress={() => setRolagemOculta(!rolagemOculta)}
                   style={[
                     styles.rolePill,
+                    !isDesktop && { flex: 1, justifyContent: 'center' },
                     {
                       borderColor: rolagemOculta ? t.primary : t.border,
                       backgroundColor: rolagemOculta ? t.primary : t.backgroundSelected,
@@ -483,9 +518,19 @@ export default function MesaScreen() {
                     size={15}
                     color={rolagemOculta ? t.onPrimary : t.text}
                   />
-                  <Text style={{ color: rolagemOculta ? t.onPrimary : t.text, fontWeight: '700', fontSize: 12 }}>
-                    {rolagemOculta ? 'Rolagem Oculta: ON' : 'Rolagem Oculta: OFF'}
+                  <Text
+                    numberOfLines={1}
+                    style={{ color: rolagemOculta ? t.onPrimary : t.text, fontWeight: '700', fontSize: 12, flexShrink: 1 }}>
+                    {rolagemOculta ? 'Oculta: ON' : 'Oculta: OFF'}
                   </Text>
+                </Pressable>
+              ) : null}
+
+              {souMestreDaSala && !isDesktop ? (
+                <Pressable
+                  onPress={() => void liberarCargoMestre()}
+                  style={[styles.rolePill, { borderColor: t.border, backgroundColor: t.backgroundSelected, paddingHorizontal: 10 }]}>
+                  <Ionicons name="swap-horizontal-outline" size={15} color={t.textSecondary} />
                 </Pressable>
               ) : null}
             </View>
@@ -493,8 +538,8 @@ export default function MesaScreen() {
 
           {/* Seletor de Personagem Ativo do Jogador */}
           {papelEfetivo === 'jogador' && minhas.length > 0 ? (
-            <View style={{ marginTop: 12, gap: 6 }}>
-              <Label style={{ marginBottom: 0 }}>Seu Personagem Ativo na Mesa (recebe Loot e assina rolagens)</Label>
+            <View style={{ marginTop: 10, gap: 5 }}>
+              <Label style={{ marginBottom: 0 }}>Personagem Ativo (recebe Loot e assina rolagens)</Label>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {minhas.map((f) => {
                   const sel = f.id === (fichaAtiva?.id ?? '');
@@ -519,23 +564,35 @@ export default function MesaScreen() {
             </View>
           ) : null}
 
-          {/* Barra Rapida de Dados */}
-          <View style={{ marginTop: 12, gap: 6 }}>
-            <Label style={{ marginBottom: 0 }}>Rolagem Rápida na Mesa</Label>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {papelEfetivo === 'jogador' && fichaAtiva ? (
+          {/* Barra Rapida de Dados (todos os 7 dados alinhados em 1 linha simetrica) */}
+          <View style={{ marginTop: 10, gap: 6 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <Label style={{ marginBottom: 0 }}>Rolagem Rápida</Label>
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                {papelEfetivo === 'jogador' && fichaAtiva ? (
+                  <Pressable
+                    onPress={() =>
+                      rolarD20('Iniciativa', iniciativa(fichaAtiva), 'normal', {
+                        nomePersonagem: fichaAtiva.titulo,
+                      })
+                    }
+                    style={[styles.miniActionPill, { backgroundColor: t.primary }]}>
+                    <Ionicons name="flash" size={12} color={t.onPrimary} />
+                    <Text style={{ color: t.onPrimary, fontWeight: '800', fontSize: 11.5 }}>
+                      Iniciativa ({fmt(iniciativa(fichaAtiva))})
+                    </Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
-                  onPress={() =>
-                    rolarD20('Iniciativa', iniciativa(fichaAtiva), 'normal', {
-                      nomePersonagem: fichaAtiva.titulo,
-                    })
-                  }
-                  style={[styles.quickDie, { backgroundColor: t.primary, borderColor: t.primary, paddingHorizontal: 14 }]}>
-                  <Text style={{ color: t.onPrimary, fontWeight: '800', fontSize: 13 }}>
-                    Iniciativa ({fmt(iniciativa(fichaAtiva))})
-                  </Text>
+                  onPress={() => setBandejaAberta(true)}
+                  style={[styles.miniActionPill, { borderColor: t.border, borderWidth: 1, backgroundColor: t.backgroundSelected }]}>
+                  <Ionicons name="calculator-outline" size={12} color={t.primary} />
+                  <Text style={{ color: t.text, fontWeight: '700', fontSize: 11.5 }}>Fórmula</Text>
                 </Pressable>
-              ) : null}
+              </View>
+            </View>
+
+            <View style={styles.quickDiceRow}>
               {DADOS_RAPIDOS.map((faces) => (
                 <Pressable
                   key={faces}
@@ -549,7 +606,9 @@ export default function MesaScreen() {
                     }
                   }}
                   style={[styles.quickDie, { backgroundColor: t.backgroundSelected, borderColor: t.border }]}>
-                  <Txt mono bold style={{ fontSize: 13 }}>d{faces}</Txt>
+                  <Text style={{ color: t.text, fontFamily: Fonts.mono, fontWeight: '800', fontSize: 12 }}>
+                    d{faces}
+                  </Text>
                 </Pressable>
               ))}
             </View>
@@ -560,10 +619,16 @@ export default function MesaScreen() {
         <View style={[styles.subTabsBar, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
           {(
             [
-              { id: 'combate' as const, label: 'Combate e Feed', icone: 'flash-outline' as const },
+              {
+                id: 'combate' as const,
+                label: isDesktop ? 'Combate e Feed' : 'Combate',
+                icone: 'flash-outline' as const,
+              },
               {
                 id: 'loot' as const,
-                label: `Baú de Loot (${(dadosMesa?.loot ?? []).filter((l) => !l.coletadoPor).length})`,
+                label: isDesktop
+                  ? `Baú de Loot (${(dadosMesa?.loot ?? []).filter((l) => !l.coletadoPor).length})`
+                  : `Baú (${(dadosMesa?.loot ?? []).filter((l) => !l.coletadoPor).length})`,
                 icone: 'cube-outline' as const,
               },
               ...(visaoMestrePermitida
@@ -583,8 +648,17 @@ export default function MesaScreen() {
                 key={ab.id}
                 onPress={() => setAbaMesa(ab.id)}
                 style={[styles.subTabBtn, ativo && { backgroundColor: t.primary }]}>
-                <Ionicons name={ab.icone} size={15} color={ativo ? t.onPrimary : t.textSecondary} />
-                <Text style={{ color: ativo ? t.onPrimary : t.textSecondary, fontWeight: '700', fontSize: 12.5 }}>
+                <Ionicons name={ab.icone} size={14} color={ativo ? t.onPrimary : t.textSecondary} />
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                  style={{
+                    color: ativo ? t.onPrimary : t.textSecondary,
+                    fontWeight: '700',
+                    fontSize: 12.5,
+                    flexShrink: 1,
+                  }}>
                   {ab.label}
                 </Text>
               </Pressable>
@@ -757,56 +831,59 @@ export default function MesaScreen() {
                       />
                     ) : null}
 
-                    <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                    <View style={{ gap: 8 }}>
                       <TextInput
                         value={nomeMonstro}
                         onChangeText={setNomeMonstro}
-                        placeholder="Nome (ex.: Chefe Goblin)"
+                        placeholder="Nome da criatura (ex.: Chefe Goblin)"
                         placeholderTextColor={t.textSecondary}
-                        style={[inputStyle, { flex: 2, minWidth: 130 }]}
+                        style={inputStyle}
                       />
-                      <TextInput
-                        value={iniMonstro}
-                        onChangeText={setIniMonstro}
-                        keyboardType="numbers-and-punctuation"
-                        placeholder="Inic"
-                        placeholderTextColor={t.textSecondary}
-                        style={[inputStyle, { width: 56, textAlign: 'center' }]}
-                      />
-                      <TextInput
-                        value={pvMonstro}
-                        onChangeText={setPvMonstro}
-                        keyboardType="numbers-and-punctuation"
-                        placeholder="PV"
-                        placeholderTextColor={t.textSecondary}
-                        style={[inputStyle, { width: 58, textAlign: 'center' }]}
-                      />
-                      <TextInput
-                        value={caMonstro}
-                        onChangeText={setCaMonstro}
-                        keyboardType="numbers-and-punctuation"
-                        placeholder="CA"
-                        placeholderTextColor={t.textSecondary}
-                        style={[inputStyle, { width: 54, textAlign: 'center' }]}
-                      />
-                      <Button
-                        title="+ Fila"
-                        disabled={!nomeMonstro.trim()}
-                        onPress={() => {
-                          const pvNum = parseInt(pvMonstro, 10);
-                          const caNum = parseInt(caMonstro, 10);
-                          void adicionarIniciativaManual(
-                            nomeMonstro,
-                            parseInt(iniMonstro, 10) || 10,
-                            {
-                              ehMonstro: true,
-                              pvTotal: Number.isNaN(pvNum) ? undefined : pvNum,
-                              ca: Number.isNaN(caNum) ? undefined : caNum,
-                            },
-                          );
-                          setNomeMonstro('');
-                        }}
-                      />
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <TextInput
+                          value={iniMonstro}
+                          onChangeText={setIniMonstro}
+                          keyboardType="numbers-and-punctuation"
+                          placeholder="Inic"
+                          placeholderTextColor={t.textSecondary}
+                          style={[inputStyle, { flex: 1, minWidth: 0, textAlign: 'center', paddingHorizontal: 6 }]}
+                        />
+                        <TextInput
+                          value={pvMonstro}
+                          onChangeText={setPvMonstro}
+                          keyboardType="numbers-and-punctuation"
+                          placeholder="PV"
+                          placeholderTextColor={t.textSecondary}
+                          style={[inputStyle, { flex: 1, minWidth: 0, textAlign: 'center', paddingHorizontal: 6 }]}
+                        />
+                        <TextInput
+                          value={caMonstro}
+                          onChangeText={setCaMonstro}
+                          keyboardType="numbers-and-punctuation"
+                          placeholder="CA"
+                          placeholderTextColor={t.textSecondary}
+                          style={[inputStyle, { flex: 1, minWidth: 0, textAlign: 'center', paddingHorizontal: 6 }]}
+                        />
+                        <Button
+                          title="+ Fila"
+                          compact
+                          disabled={!nomeMonstro.trim()}
+                          onPress={() => {
+                            const pvNum = parseInt(pvMonstro, 10);
+                            const caNum = parseInt(caMonstro, 10);
+                            void adicionarIniciativaManual(
+                              nomeMonstro,
+                              parseInt(iniMonstro, 10) || 10,
+                              {
+                                ehMonstro: true,
+                                pvTotal: Number.isNaN(pvNum) ? undefined : pvNum,
+                                ca: Number.isNaN(caNum) ? undefined : caNum,
+                              },
+                            );
+                            setNomeMonstro('');
+                          }}
+                        />
+                      </View>
                     </View>
                   </View>
                 ) : null}
@@ -897,13 +974,14 @@ export default function MesaScreen() {
                             styles.rolePill,
                             {
                               flex: 1,
+                              minWidth: 0,
                               justifyContent: 'center',
                               borderColor: ativo ? t.primary : t.border,
                               backgroundColor: ativo ? t.primary : t.backgroundSelected,
                             },
                           ]}>
-                          <Text style={{ color: ativo ? t.onPrimary : t.text, fontWeight: '700', fontSize: 13 }}>
-                            {tp === 'moeda' ? 'Moedas (Ouro/Prata)' : 'Item / Equipamento'}
+                          <Text numberOfLines={1} style={{ color: ativo ? t.onPrimary : t.text, fontWeight: '700', fontSize: 12.5 }}>
+                            {tp === 'moeda' ? 'Moedas' : 'Item / Equip.'}
                           </Text>
                         </Pressable>
                       );
@@ -912,14 +990,14 @@ export default function MesaScreen() {
 
                   {tipoLoot === 'moeda' ? (
                     <View style={{ gap: 10 }}>
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
                         <TextInput
                           value={qtdLoot}
                           onChangeText={setQtdLoot}
                           keyboardType="numbers-and-punctuation"
-                          placeholder="Quantidade"
+                          placeholder="Qtd"
                           placeholderTextColor={t.textSecondary}
-                          style={[inputStyle, { flex: 1 }]}
+                          style={[inputStyle, { flex: 1, minWidth: 0 }]}
                         />
                         {(['po', 'pp', 'pc'] as const).map((m) => (
                           <Pressable
@@ -928,11 +1006,12 @@ export default function MesaScreen() {
                             style={[
                               styles.rolePill,
                               {
+                                paddingHorizontal: 11,
                                 borderColor: moedaLoot === m ? t.primary : t.border,
                                 backgroundColor: moedaLoot === m ? t.primary : t.backgroundSelected,
                               },
                             ]}>
-                            <Text style={{ color: moedaLoot === m ? t.onPrimary : t.text, fontWeight: '800' }}>
+                            <Text style={{ color: moedaLoot === m ? t.onPrimary : t.text, fontWeight: '800', fontSize: 12.5 }}>
                               {m.toUpperCase()}
                             </Text>
                           </Pressable>
@@ -1083,7 +1162,7 @@ export default function MesaScreen() {
         ) : null}
       </ScrollView>
 
-      <DiceRollerOverlay />
+      <DiceRollerOverlay hideFab />
     </SafeAreaView>
   );
 }
@@ -1091,27 +1170,49 @@ export default function MesaScreen() {
 const styles = StyleSheet.create({
   topRowDesktop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 18 },
   topColMobile: { gap: 12 },
-  divider: { height: 1, marginVertical: 14 },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14 },
+  connectDesktop: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
+  connectMobile: { gap: 8, width: '100%' },
+  connectRow: { flexDirection: 'row', gap: 8, alignItems: 'center', width: '100%' },
+  controlsRowDesktop: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' },
+  controlsColMobile: { gap: 8, width: '100%' },
+  roleRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  divider: { height: 1, marginVertical: 12 },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, minWidth: 0 },
   rolePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
+    minWidth: 0,
+  },
+  miniActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
   charChip: {
     borderWidth: 1.5,
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 6,
+  },
+  quickDiceRow: {
+    flexDirection: 'row',
+    gap: 5,
+    width: '100%',
   },
   quickDie: {
+    flex: 1,
+    minWidth: 0,
     borderWidth: 1,
     borderRadius: 10,
-    paddingHorizontal: 11,
+    paddingHorizontal: 2,
     paddingVertical: 8,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1120,16 +1221,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderWidth: 1,
     borderRadius: 16,
-    padding: 5,
-    gap: 6,
+    padding: 4,
+    gap: 4,
   },
   subTabBtn: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 9,
+    paddingHorizontal: 8,
     borderRadius: 12,
   },
   cols2: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },

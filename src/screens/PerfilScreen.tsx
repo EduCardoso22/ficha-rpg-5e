@@ -422,8 +422,10 @@ export default function PerfilScreen() {
                         styles.roleOption,
                         { borderColor: t.primary, backgroundColor: ativo ? t.primary : 'transparent' },
                       ]}>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: ativo ? t.onPrimary : t.text }}>
-                        {p.label}
+                      <Text
+                        numberOfLines={1}
+                        style={{ fontSize: 12, fontWeight: '700', color: ativo ? t.onPrimary : t.text }}>
+                        {p.id === 'ambos' && !isDesktop ? 'Ambos' : p.label}
                       </Text>
                     </Pressable>
                   );
@@ -483,15 +485,16 @@ export default function PerfilScreen() {
             <TextInput
               value={buscaAmigo}
               onChangeText={setBuscaAmigo}
-              placeholder="E-mail ou código (ex.: D20-ABCDE)"
+              placeholder="E-mail ou código D20-..."
               placeholderTextColor={t.textSecondary}
               autoCapitalize="none"
-              style={[styles.input, { flex: 1, borderColor: t.border, backgroundColor: t.input, color: t.text }]}
+              style={[styles.input, { flex: 1, minWidth: 0, borderColor: t.border, backgroundColor: t.input, color: t.text }]}
               onSubmitEditing={enviarSolicitacao}
             />
             <Button
               title={adicionandoAmigo ? '...' : 'Solicitar'}
               icon="person-add-outline"
+              compact={!isDesktop}
               onPress={enviarSolicitacao}
               disabled={adicionandoAmigo || !buscaAmigo.trim()}
             />
@@ -515,18 +518,20 @@ export default function PerfilScreen() {
                         <Ionicons name={iconeAvatar(req.fromPerfil.avatar)} size={20} color={t.primary} />
                       )}
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Txt bold>{req.fromPerfil.apelido}</Txt>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Txt bold numberOfLines={1}>{req.fromPerfil.apelido}</Txt>
                       <Label style={{ marginBottom: 0, textTransform: 'none' }}>{req.fromPerfil.email}</Label>
                     </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
                     <Pressable
                       onPress={() => void aceitarSolicitacaoAmizade(req.id, pAtual)}
-                      style={[styles.reqBtn, { backgroundColor: t.success }]}>
+                      style={[styles.reqBtn, { flex: 1, alignItems: 'center', backgroundColor: t.success }]}>
                       <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>Aceitar</Text>
                     </Pressable>
                     <Pressable
                       onPress={() => void recusarOuRemoverAmizade(req.id)}
-                      style={[styles.reqBtn, { borderColor: t.danger, borderWidth: 1 }]}>
+                      style={[styles.reqBtn, { flex: 1, alignItems: 'center', borderColor: t.danger, borderWidth: 1 }]}>
                       <Text style={{ color: t.danger, fontWeight: '700', fontSize: 12 }}>Recusar</Text>
                     </Pressable>
                   </View>
@@ -861,8 +866,10 @@ const styles = StyleSheet.create({
   roleBadge: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
   friendCodeBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
@@ -930,11 +937,13 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8 },
   opt: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
-    gap: 6,
+    gap: 5,
     borderWidth: 1.5,
     borderRadius: 10,
     paddingVertical: 10,
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
