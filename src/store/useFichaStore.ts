@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { atualizarCampos, criarFicha, ouvirFicha } from '@/services/fichas';
 import { atualizarCamposLocal, criarFichaLocal, ouvirFichasLocais } from '@/services/fichasLocal';
 import { Ficha } from '@/types/ficha';
+import { calcularCa } from '@/utils/calc';
 import { DadosCriacao, montarFicha } from '@/utils/montarFicha';
 
 import { LOCAL_GUEST_UID } from './useAuthStore';
@@ -133,7 +134,17 @@ export const useFichaStore = create<FichaState>((set, get) => {
       const { ficha, readOnly } = get();
       if (!ficha || readOnly) return;
       pending[path] = value;
-      set({ ficha: setPath(ficha, path, value) });
+      let atualizada = setPath(ficha, path, value);
+      if (
+        path.startsWith('atributos') &&
+        atualizada.armaduraConfig &&
+        atualizada.armaduraConfig.modo !== 'manual'
+      ) {
+        const novaCa = calcularCa(atualizada);
+        pending['ca'] = novaCa;
+        atualizada = { ...atualizada, ca: novaCa };
+      }
+      set({ ficha: atualizada });
       if (timer) clearTimeout(timer);
       timer = setTimeout(flush, FLUSH_MS);
     },

@@ -246,6 +246,8 @@ export default function MesaScreen() {
     }
 
     try {
+      // Reserva atomicamente no Firestore ANTES de creditar na ficha para evitar duplicacao de loot
+      await marcarLootColetado(loot.id, fichaAtiva.titulo || 'Aventureiro');
       const gravar = fichaAtiva.id.startsWith('local-') ? atualizarCamposLocal : atualizarCampos;
       if (loot.tipo === 'moeda') {
         const chave = loot.moeda ?? 'po';
@@ -265,13 +267,16 @@ export default function MesaScreen() {
           ],
         });
       }
-      await marcarLootColetado(loot.id, fichaAtiva.titulo || 'Aventureiro');
     } catch (e) {
       avisar('Erro ao coletar', (e as Error).message);
     }
   };
 
   const criarSalaComoMestre = () => {
+    if (user.isLocalGuest) {
+      avisar('Modo Convidado Offline', 'Entre com uma conta no Login para sincronizar salas multiplayer online.');
+      return;
+    }
     const digitado = inputMesa.trim().toUpperCase();
     let codigoAlvo = digitado;
     if (!codigoAlvo) {
@@ -287,6 +292,10 @@ export default function MesaScreen() {
 
   const entrarNaSalaComoJogador = () => {
     if (!inputMesa.trim()) return;
+    if (user.isLocalGuest) {
+      avisar('Modo Convidado Offline', 'Entre com uma conta no Login para sincronizar salas multiplayer online.');
+      return;
+    }
     setPapelMesa('jogador');
     conectarMesa(inputMesa, null);
   };

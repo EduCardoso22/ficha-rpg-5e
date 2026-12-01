@@ -3,9 +3,10 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /fichas/{fichaId} {
       // Leitura individual por link direto (/ver/[id]) quando publica == true;
-      // listagem (queries) continua restrita ao dono e e-mails compartilhados.
-      allow get: if resource.data.get('publica', false) == true || (
+      // protege resource != null para nao disparar erro em IDs inexistentes ou recem-excluidos.
+      allow get: if (resource != null && resource.data.get('publica', false) == true) || (
         request.auth != null && (
+          resource == null ||
           resource.data.ownerId == request.auth.uid ||
           (request.auth.token.email != null &&
            request.auth.token.email.lower() in resource.data.sharedWithEmails)

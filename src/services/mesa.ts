@@ -1,4 +1,4 @@
-import { doc, getDoc, onSnapshot, setDoc, Unsubscribe } from 'firebase/firestore';
+import { doc, onSnapshot, runTransaction, setDoc, Unsubscribe } from 'firebase/firestore';
 
 import { db } from './firebase';
 
@@ -129,14 +129,16 @@ export async function definirMestreMesa(
 ) {
   const codigo = codigoRaw.trim().toUpperCase();
   const ref = doc(db, 'mesas', codigo);
-  const snap = await getDoc(ref);
-  const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
-  await setDoc(ref, {
-    ...atual,
-    mestreUid: mestre?.uid ?? null,
-    mestreNome: mestre?.nome ?? null,
-    updatedAt: Date.now(),
-  });
+  await setDoc(
+    ref,
+    {
+      codigo,
+      mestreUid: mestre?.uid ?? null,
+      mestreNome: mestre?.nome ?? null,
+      updatedAt: Date.now(),
+    },
+    { merge: true },
+  );
 }
 
 export async function registrarRolagemNaMesa(
@@ -147,27 +149,35 @@ export async function registrarRolagemNaMesa(
   const codigo = codigoRaw.trim().toUpperCase();
   const ref = doc(db, 'mesas', codigo);
   try {
-    const snap = await getDoc(ref);
-    const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
 
-    const rolagens = [rolagem, ...(atual.rolagens ?? [])].slice(0, 30);
-    let iniciativas = [...(atual.iniciativas ?? [])];
-
-    if (ehIniciativa) {
-      const idx = iniciativas.findIndex(
-        (i) => !i.ehMonstro && i.nome.toLowerCase() === rolagem.personagem.toLowerCase(),
-      );
-      const item: IniciativaItem = {
-        id: idx >= 0 ? iniciativas[idx].id : rolagem.id,
-        nome: rolagem.personagem,
-        valor: rolagem.total,
+      const rolagens = [rolagem, ...(atual.rolagens ?? [])].slice(0, 30);
+      const patch: Partial<DadosMesa> = {
+        codigo,
+        rolagens,
+        updatedAt: Date.now(),
       };
-      if (idx >= 0) iniciativas[idx] = { ...iniciativas[idx], valor: rolagem.total };
-      else iniciativas.push(item);
-      iniciativas = iniciativas.sort((a, b) => b.valor - a.valor);
-    }
 
-    await setDoc(ref, { ...atual, rolagens, iniciativas, updatedAt: Date.now() });
+      if (ehIniciativa) {
+        let iniciativas = [...(atual.iniciativas ?? [])];
+        const idx = iniciativas.findIndex(
+          (i) => !i.ehMonstro && i.nome.toLowerCase() === rolagem.personagem.toLowerCase(),
+        );
+        const item: IniciativaItem = {
+          id: idx >= 0 ? iniciativas[idx].id : rolagem.id,
+          nome: rolagem.personagem,
+          valor: rolagem.total,
+        };
+        if (idx >= 0) iniciativas[idx] = { ...iniciativas[idx], valor: rolagem.total };
+        else iniciativas.push(item);
+        iniciativas = iniciativas.sort((a, b) => b.valor - a.valor);
+        patch.iniciativas = iniciativas;
+      }
+
+      tx.set(ref, patch, { merge: true });
+    });
   } catch {
     // Ignora falha silenciosamente se offline
   }
@@ -180,37 +190,71 @@ export async function atualizarIniciativasMesa(
 ) {
   const codigo = codigoRaw.trim().toUpperCase();
   const ref = doc(db, 'mesas', codigo);
-  const snap = await getDoc(ref);
-  const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
   const ordenadas = [...iniciativas].sort((a, b) => b.valor - a.valor);
-  await setDoc(ref, {
-    ...atual,
-    iniciativas: ordenadas,
-    turnoIdx: ordenadas.length === 0 ? 0 : Math.min(turnoIdx, ordenadas.length - 1),
-    updatedAt: Date.now(),
-  });
+  await setDoc(
+    ref,
+    {
+      codigo,
+      iniciativas: ordenadas,
+      turnoIdx: ordenadas.length === 0 ? 0 : Math.min(turnoIdx, ordenadas.length - 1),
+      updatedAt: Date.now(),
+    },
+    { merge: true },
+  );
 }
 
 export async function atualizarLootMesa(codigoRaw: string, loot: LootMesaItem[]) {
   const codigo = codigoRaw.trim().toUpperCase();
   const ref = doc(db, 'mesas', codigo);
-  const snap = await getDoc(ref);
-  const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
-  await setDoc(ref, {
-    ...atual,
-    loot: loot.slice(0, 30),
-    updatedAt: Date.now(),
+  await setDoc(
+    ref,
+    {
+      codigo,
+      loot: loot.slice(0, 30),
+      updatedAt: Date.now(),
+    },
+    { merge: true },
+  );
+}
+
+/**
+ * Reserva atomicamente um item do Bau de Loot via transacao Firestore,
+ * impedindo que dois jogadores recebam a mesma recompensa duplicada.
+ */
+export async function coletarLootTransacional(
+  codigoRaw: string,
+  lootId: string,
+  personagemNome: string,
+): Promise<LootMesaItem> {
+  const codigo = codigoRaw.trim().toUpperCase();
+  const ref = doc(db, 'mesas', codigo);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('Sala não encontrada.');
+    const atual = snap.data() as DadosMesa;
+    const lista = [...(atual.loot ?? [])];
+    const idx = lista.findIndex((l) => l.id === lootId);
+    if (idx === -1) throw new Error('Esta recompensa não está mais no baú.');
+    if (lista[idx].coletadoPor) {
+      throw new Error(`Já coletado por ${lista[idx].coletadoPor}.`);
+    }
+    const reservado: LootMesaItem = { ...lista[idx], coletadoPor: personagemNome };
+    lista[idx] = reservado;
+    tx.set(ref, { loot: lista, updatedAt: Date.now() }, { merge: true });
+    return reservado;
   });
 }
 
 export async function atualizarPistasMesa(codigoRaw: string, pistas: PistaMesaItem[]) {
   const codigo = codigoRaw.trim().toUpperCase();
   const ref = doc(db, 'mesas', codigo);
-  const snap = await getDoc(ref);
-  const atual: DadosMesa = snap.exists() ? (snap.data() as DadosMesa) : docVazio(codigo);
-  await setDoc(ref, {
-    ...atual,
-    pistas: pistas.slice(0, 40),
-    updatedAt: Date.now(),
-  });
+  await setDoc(
+    ref,
+    {
+      codigo,
+      pistas: pistas.slice(0, 40),
+      updatedAt: Date.now(),
+    },
+    { merge: true },
+  );
 }

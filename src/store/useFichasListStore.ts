@@ -110,8 +110,10 @@ export const useFichasListStore = create<ListState>((set, get) => ({
       ...parsed,
       ownerId: uid,
       ownerEmail: (email || 'convidado@local').toLowerCase(),
+      publica: false,
       sharedWithEmails: Array.isArray(parsed.sharedWithEmails) ? parsed.sharedWithEmails : [],
       atributos: { ...base.atributos, ...(parsed.atributos ?? {}) },
+      moedas: { ...base.moedas!, ...(parsed.moedas ?? {}) },
       pv: { ...base.pv, ...(parsed.pv ?? {}) },
       dadosVida: { ...base.dadosVida, ...(parsed.dadosVida ?? {}) },
       morte: { ...base.morte, ...(parsed.morte ?? {}) },
@@ -139,6 +141,8 @@ export function serializarFichaJson(ficha: Ficha): string {
   const copia: Partial<Ficha> = { ...ficha };
   delete copia.id;
   delete copia.ownerId;
+  delete copia.ownerEmail;
+  delete copia.publica;
   delete copia.sharedWithEmails;
   return JSON.stringify(copia, null, 2);
 }

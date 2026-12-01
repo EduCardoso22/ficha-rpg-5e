@@ -6,6 +6,7 @@ import {
   atualizarIniciativasMesa,
   atualizarLootMesa,
   atualizarPistasMesa,
+  coletarLootTransacional,
   DadosMesa,
   definirMestreMesa,
   IniciativaItem,
@@ -245,12 +246,9 @@ export const useDiceStore = create<DiceState>((set, get) => {
     },
 
     marcarLootColetado: async (lootId, personagemNome) => {
-      const { codigoMesa, dadosMesa } = get();
-      if (!codigoMesa || !dadosMesa) return;
-      const lista = (dadosMesa.loot ?? []).map((l) =>
-        l.id === lootId ? { ...l, coletadoPor: personagemNome } : l,
-      );
-      await atualizarLootMesa(codigoMesa, lista);
+      const { codigoMesa } = get();
+      if (!codigoMesa) return;
+      await coletarLootTransacional(codigoMesa, lootId, personagemNome);
     },
 
     limparLootColetados: async () => {

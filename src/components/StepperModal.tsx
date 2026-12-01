@@ -23,8 +23,10 @@ export function StepperModal({ visible, title, subtitle, value, min = 0, max = 9
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.overlay} onPress={onClose}>
-        {/* o Pressable interno impede que toques no cartão fechem o modal */}
-        <Pressable style={[styles.card, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+        {/* Impede propagacao do clique na Web/PWA para nao fechar ao clicar em -/+ ou no input */}
+        <Pressable
+          onPress={(e) => e.stopPropagation()}
+          style={[styles.card, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
           <Txt bold style={{ fontSize: 18, textAlign: 'center' }}>{title}</Txt>
           {subtitle ? <Label style={{ textAlign: 'center', marginTop: 4 }}>{subtitle}</Label> : null}
           <View style={styles.row}>
