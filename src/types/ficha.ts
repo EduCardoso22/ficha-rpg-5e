@@ -101,6 +101,12 @@ export interface NotaSessao {
   texto: string;
 }
 
+export interface ObjetivoFicha {
+  id: string;
+  texto: string;
+  concluido: boolean;
+}
+
 export interface Caracteristica {
   id: string;
   nome: string;
@@ -212,6 +218,7 @@ export interface Ficha {
   caracteristicas?: Caracteristica[];
   companheiros?: Companheiro[];
   diario?: NotaSessao[];
+  objetivos?: ObjetivoFicha[];
   equipamento: string;
   idiomasProf: string;
   personalidade: { tracos: string; ideais: string; ligacoes: string; defeitos: string };

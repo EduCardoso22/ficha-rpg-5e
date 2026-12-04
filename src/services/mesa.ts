@@ -45,6 +45,15 @@ export interface PistaMesaItem {
   criadoEm: number;
 }
 
+export interface SussurroMesaItem {
+  id: string;
+  paraUid?: string;
+  paraNome: string;
+  remetenteNome: string;
+  texto: string;
+  criadoEm: number;
+}
+
 export interface DadosMesa {
   codigo: string;
   mestreUid?: string | null;
@@ -54,6 +63,7 @@ export interface DadosMesa {
   rolagens: RolagemMesa[];
   loot?: LootMesaItem[];
   pistas?: PistaMesaItem[];
+  sussurros?: SussurroMesaItem[];
   updatedAt: number;
 }
 
@@ -273,6 +283,20 @@ export async function atualizarPistasMesa(codigoRaw: string, pistas: PistaMesaIt
     {
       codigo,
       pistas: pistas.slice(0, 40),
+      updatedAt: Date.now(),
+    },
+    { merge: true },
+  );
+}
+
+export async function atualizarSussurrosMesa(codigoRaw: string, sussurros: SussurroMesaItem[]) {
+  const codigo = codigoRaw.trim().toUpperCase();
+  const ref = doc(db, 'mesas', codigo);
+  await setDoc(
+    ref,
+    {
+      codigo,
+      sussurros: sussurros.slice(0, 30),
       updatedAt: Date.now(),
     },
     { merge: true },

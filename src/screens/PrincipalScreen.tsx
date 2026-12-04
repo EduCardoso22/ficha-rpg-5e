@@ -60,12 +60,94 @@ import {
   ItemEquipamento,
   MOEDA_KEYS,
   MOEDA_LABELS,
+  MoedaKey,
   Moedas,
   PERICIAS,
   Proficiencia,
   RecursoClasse,
 } from '@/types/ficha';
 import { bonusComProf, bonusProficiencia, calcularPesoTotalKg, clamp, fmt, modificador, toInt, uid } from '@/utils/calc';
+import { consolidarMoedas, gastarMoedas } from '@/utils/geradoresMesa';
+
+function moverItem<T>(lista: T[], index: number, delta: -1 | 1): T[] {
+  const alvo = index + delta;
+  if (alvo < 0 || alvo >= lista.length) return lista;
+  const copia = [...lista];
+  const [item] = copia.splice(index, 1);
+  copia.splice(alvo, 0, item);
+  return copia;
+}
+
+function ReorderToggle({ ativo, onPress }: { ativo: boolean; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      style={[
+        styles.reorderPill,
+        {
+          borderColor: ativo ? t.primary : t.border,
+          backgroundColor: ativo ? t.primary : t.backgroundSelected,
+        },
+      ]}>
+      <Ionicons
+        name={ativo ? 'checkmark' : 'swap-vertical-outline'}
+        size={13}
+        color={ativo ? t.onPrimary : t.primary}
+      />
+      <Text style={{ color: ativo ? t.onPrimary : t.text, fontSize: 11.5, fontWeight: '700' }}>
+        {ativo ? 'Concluir' : 'Ordenar'}
+      </Text>
+    </Pressable>
+  );
+}
+
+function ReorderButtons({
+  index,
+  total,
+  onMove,
+}: {
+  index: number;
+  total: number;
+  onMove: (delta: -1 | 1) => void;
+}) {
+  const t = useTheme();
+  const podeSubir = index > 0;
+  const podeDescer = index < total - 1;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <Pressable
+        disabled={!podeSubir}
+        onPress={() => onMove(-1)}
+        hitSlop={6}
+        style={[
+          styles.reorderBtn,
+          {
+            borderColor: podeSubir ? t.primary : t.border,
+            backgroundColor: t.backgroundSelected,
+            opacity: podeSubir ? 1 : 0.35,
+          },
+        ]}>
+        <Ionicons name="arrow-up" size={14} color={podeSubir ? t.primary : t.textSecondary} />
+      </Pressable>
+      <Pressable
+        disabled={!podeDescer}
+        onPress={() => onMove(1)}
+        hitSlop={6}
+        style={[
+          styles.reorderBtn,
+          {
+            borderColor: podeDescer ? t.primary : t.border,
+            backgroundColor: t.backgroundSelected,
+            opacity: podeDescer ? 1 : 0.35,
+          },
+        ]}>
+        <Ionicons name="arrow-down" size={14} color={podeDescer ? t.primary : t.textSecondary} />
+      </Pressable>
+    </View>
+  );
+}
 
 // ---------- Cabeçalho de identidade + Mini-Avatar + Level Up ----------
 function Identidade() {
@@ -596,6 +678,7 @@ function Ataques() {
   const ro = useReadOnly();
   const ataques = useField<Ataque[]>('ataques') ?? [];
   const { rolarD20, rolarFormula } = useDiceStore();
+  const [reordenando, setReordenando] = useState(false);
   const set = (arr: Ataque[]) => setField('ataques', arr);
   const edita = (id: string, patch: Partial<Ataque>) =>
     set(ataques.map((a) => (a.id === id ? { ...a, ...patch } : a)));
@@ -604,22 +687,34 @@ function Ataques() {
       <SectionTitle
         right={
           ro ? null : (
-            <IconButton
-              name="add-circle"
-              size={26}
-              color={t.primary}
-              onPress={() =>
-                set([...ataques, { id: uid(), nome: '', bonus: '', dano: '', alcance: '', tipoDano: '' }])
-              }
-            />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {ataques.length >= 2 ? (
+                <ReorderToggle ativo={reordenando} onPress={() => setReordenando((v) => !v)} />
+              ) : null}
+              <IconButton
+                name="add-circle"
+                size={26}
+                color={t.primary}
+                onPress={() =>
+                  set([...ataques, { id: uid(), nome: '', bonus: '', dano: '', alcance: '', tipoDano: '' }])
+                }
+              />
+            </View>
           )
         }>
         Ataques e Magias Rápidas
       </SectionTitle>
       {ataques.length === 0 ? <Label style={{ fontSize: 12 }}>Nenhum ataque. Toque em + para adicionar.</Label> : null}
-      {ataques.map((a) => (
+      {ataques.map((a, idx) => (
         <View key={a.id} style={[styles.atkBox, { borderColor: t.border, backgroundColor: t.background }]}>
           <View style={styles.atkRow}>
+            {reordenando && !ro ? (
+              <ReorderButtons
+                index={idx}
+                total={ataques.length}
+                onMove={(delta) => set(moverItem(ataques, idx, delta))}
+              />
+            ) : null}
             <FieldInline
               value={a.nome}
               placeholder="Arma / Magia"
@@ -811,14 +906,50 @@ function RecursosCard() {
   );
 }
 
-// ---------- Moedas (Dinheiro) ----------
+// ---------- Moedas (Dinheiro + Troco Automático + Consolidação) ----------
 function MoedasCard() {
   const t = useTheme();
   const ro = useReadOnly();
   const moedas = useField<Moedas>('moedas') ?? { pc: 0, pp: 0, pe: 0, po: 0, pl: 0 };
+  const [mostrarPagar, setMostrarPagar] = useState(false);
+  const [valorPagar, setValorPagar] = useState('');
+  const [moedaPagar, setMoedaPagar] = useState<MoedaKey>('po');
+
+  const pagarComTroco = () => {
+    const qtd = parseInt(valorPagar, 10) || 0;
+    if (qtd <= 0) return;
+    const novaCarteira = gastarMoedas(moedas, qtd, moedaPagar);
+    if (!novaCarteira) {
+      const msg = `Você não possui saldo total suficiente para pagar ${qtd} ${MOEDA_LABELS[moedaPagar].sigla}.`;
+      if (Platform.OS === 'web' && typeof window !== 'undefined') window.alert(msg);
+      else Alert.alert('Saldo insuficiente', msg);
+      return;
+    }
+    setField('moedas', novaCarteira);
+    setValorPagar('');
+  };
+
   return (
     <Card>
-      <SectionTitle>Moedas (Dinheiro)</SectionTitle>
+      <SectionTitle
+        right={
+          ro ? null : (
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <Pressable onPress={() => setMostrarPagar((v) => !v)}>
+                <Txt bold style={{ color: t.primary, fontSize: 12 }}>
+                  {mostrarPagar ? 'Fechar' : 'Pagar / Troco'}
+                </Txt>
+              </Pressable>
+              <Pressable onPress={() => setField('moedas', consolidarMoedas(moedas))}>
+                <Txt bold style={{ color: t.textSecondary, fontSize: 12 }}>
+                  Consolidar
+                </Txt>
+              </Pressable>
+            </View>
+          )
+        }>
+        Moedas (Dinheiro)
+      </SectionTitle>
       <View style={[styles.row, { gap: 6 }]}>
         {MOEDA_KEYS.map((k) => (
           <View
@@ -847,6 +978,68 @@ function MoedasCard() {
           </View>
         ))}
       </View>
+
+      {mostrarPagar && !ro ? (
+        <View
+          style={{
+            marginTop: 10,
+            paddingTop: 10,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: t.border,
+            gap: 8,
+          }}>
+          <Label style={{ marginBottom: 0 }}>
+            Descontar valor com conversão automática de troco (1 PO = 10 PP = 100 PC):
+          </Label>
+          <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
+            <TextInput
+              value={valorPagar}
+              onChangeText={setValorPagar}
+              keyboardType="number-pad"
+              placeholder="Valor"
+              placeholderTextColor={t.textSecondary}
+              style={{
+                flex: 1,
+                minWidth: 74,
+                borderWidth: 1,
+                borderColor: t.border,
+                backgroundColor: t.input,
+                color: t.text,
+                borderRadius: 10,
+                paddingHorizontal: 10,
+                paddingVertical: 7,
+                fontSize: 14,
+              }}
+            />
+            {(['po', 'pp', 'pc'] as const).map((mk) => {
+              const ativo = moedaPagar === mk;
+              return (
+                <Pressable
+                  key={mk}
+                  onPress={() => setMoedaPagar(mk)}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: ativo ? t.primary : t.border,
+                    backgroundColor: ativo ? t.primary : t.backgroundSelected,
+                    borderRadius: 10,
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                  }}>
+                  <Text style={{ color: ativo ? t.onPrimary : t.text, fontWeight: '800', fontSize: 12 }}>
+                    {MOEDA_LABELS[mk].sigla}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            <Button
+              title="Pagar"
+              compact
+              disabled={!(parseInt(valorPagar, 10) > 0)}
+              onPress={pagarComTroco}
+            />
+          </View>
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -861,6 +1054,7 @@ function EquipamentosCard() {
   const nivel = useField<number>('nivel');
   const notasAntigas = useField<string>('equipamento') ?? '';
   const [abertoId, setAbertoId] = useState<string | null>(null);
+  const [reordenando, setReordenando] = useState(false);
   const [mostrarNotas, setMostrarNotas] = useState(Boolean(notasAntigas));
 
   const sintonizados = itens.filter((i) => i.sintonizado).length;
@@ -914,7 +1108,12 @@ function EquipamentosCard() {
       <SectionTitle
         right={
           ro ? null : (
-            <IconButton name="add-circle" size={26} color={t.primary} onPress={adicionar} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {itens.length >= 2 ? (
+                <ReorderToggle ativo={reordenando} onPress={() => setReordenando((v) => !v)} />
+              ) : null}
+              <IconButton name="add-circle" size={26} color={t.primary} onPress={adicionar} />
+            </View>
           )
         }>
         Equipamento
@@ -955,7 +1154,7 @@ function EquipamentosCard() {
         </Label>
       ) : null}
 
-      {itens.map((item) => {
+      {itens.map((item, idx) => {
         const open = abertoId === item.id;
         return (
           <View key={item.id} style={[styles.expBox, { borderColor: t.border, backgroundColor: t.background }]}>
@@ -968,7 +1167,13 @@ function EquipamentosCard() {
                   {item.nome || 'Novo equipamento'}
                 </Txt>
               </Pressable>
-              {ro ? null : (
+              {reordenando && !ro ? (
+                <ReorderButtons
+                  index={idx}
+                  total={itens.length}
+                  onMove={(delta) => set(moverItem(itens, idx, delta))}
+                />
+              ) : ro ? null : (
                 <IconButton
                   name="trash-outline"
                   size={19}
@@ -1103,6 +1308,7 @@ function CaracteristicasCard() {
   const lista = useField<Caracteristica[]>('caracteristicas') ?? [];
   const [abertoId, setAbertoId] = useState<string | null>(null);
   const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [reordenando, setReordenando] = useState(false);
 
   const set = (arr: Caracteristica[]) => setField('caracteristicas', arr);
   const adicionar = () => {
@@ -1110,6 +1316,7 @@ function CaracteristicasCard() {
     set([...lista, { id, nome: '', origem: 'Raça / Classe / Talento', descricao: '' }]);
     setAbertoId(id);
     setEditandoId(id);
+    setReordenando(false);
   };
   const edita = (id: string, patch: Partial<Caracteristica>) =>
     set(lista.map((c) => (c.id === id ? { ...c, ...patch } : c)));
@@ -1119,7 +1326,18 @@ function CaracteristicasCard() {
       <SectionTitle
         right={
           ro ? null : (
-            <IconButton name="add-circle" size={26} color={t.primary} onPress={adicionar} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {lista.length >= 2 ? (
+                <ReorderToggle
+                  ativo={reordenando}
+                  onPress={() => {
+                    setReordenando((v) => !v);
+                    setAbertoId(null);
+                  }}
+                />
+              ) : null}
+              <IconButton name="add-circle" size={26} color={t.primary} onPress={adicionar} />
+            </View>
           )
         }>
         Habilidades, Traços e Talentos
@@ -1130,16 +1348,21 @@ function CaracteristicasCard() {
         </Label>
       ) : null}
 
-      {lista.map((c) => {
-        const open = abertoId === c.id;
+      {lista.map((c, idx) => {
+        const open = !reordenando && abertoId === c.id;
         const isEditing = editandoId === c.id;
         return (
           <View key={c.id} style={[styles.expBox, { borderColor: t.border, backgroundColor: t.background }]}>
             <View style={styles.expHead}>
               <Pressable
+                disabled={reordenando}
                 onPress={() => setAbertoId(open ? null : c.id)}
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
-                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={t.primary} />
+                <Ionicons
+                  name={reordenando ? 'reorder-two-outline' : open ? 'chevron-up' : 'chevron-down'}
+                  size={20}
+                  color={t.primary}
+                />
                 <View style={{ flex: 1 }}>
                   <Txt bold style={{ fontSize: 16 }}>
                     {c.nome || 'Nova habilidade'}
@@ -1147,21 +1370,31 @@ function CaracteristicasCard() {
                   {c.origem ? <Label style={{ marginBottom: 0 }}>{c.origem}</Label> : null}
                 </View>
               </Pressable>
-              {!ro && open ? (
-                <IconButton
-                  name={isEditing ? 'checkmark-circle' : 'create-outline'}
-                  size={20}
-                  color={isEditing ? t.success : t.textSecondary}
-                  onPress={() => setEditandoId(isEditing ? null : c.id)}
+              {reordenando && !ro ? (
+                <ReorderButtons
+                  index={idx}
+                  total={lista.length}
+                  onMove={(delta) => set(moverItem(lista, idx, delta))}
                 />
-              ) : null}
-              {ro ? null : (
-                <IconButton
-                  name="trash-outline"
-                  size={20}
-                  color={t.danger}
-                  onPress={() => set(lista.filter((x) => x.id !== c.id))}
-                />
+              ) : (
+                <>
+                  {!ro && open ? (
+                    <IconButton
+                      name={isEditing ? 'checkmark-circle' : 'create-outline'}
+                      size={20}
+                      color={isEditing ? t.success : t.textSecondary}
+                      onPress={() => setEditandoId(isEditing ? null : c.id)}
+                    />
+                  ) : null}
+                  {ro ? null : (
+                    <IconButton
+                      name="trash-outline"
+                      size={20}
+                      color={t.danger}
+                      onPress={() => set(lista.filter((x) => x.id !== c.id))}
+                    />
+                  )}
+                </>
               )}
             </View>
             {open ? (
@@ -1460,4 +1693,21 @@ const styles = StyleSheet.create({
   qtdInput: { width: 52, borderWidth: 1, borderRadius: 8, textAlign: 'center', paddingVertical: 4, fontSize: 15, fontWeight: '700' },
   originInput: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 13 },
   expDescInput: { borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 15, minHeight: 80, textAlignVertical: 'top', marginTop: 4 },
+  reorderPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  reorderBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

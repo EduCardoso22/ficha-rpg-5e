@@ -10,7 +10,7 @@ import { Button, Card, FieldText, IconButton, Label, SectionTitle, Txt, useReadO
 import { MaxContentWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { setField, useField } from '@/store/useFichaStore';
-import { NotaSessao } from '@/types/ficha';
+import { NotaSessao, ObjetivoFicha } from '@/types/ficha';
 import { uid } from '@/utils/calc';
 
 /** Escolhe uma imagem, reduz para 256px e grava como data URI no próprio documento (sem Firebase Storage). */
@@ -57,11 +57,106 @@ function Avatar() {
   );
 }
 
+function ObjetivosCard() {
+  const t = useTheme();
+  const ro = useReadOnly();
+  const objetivos = useField<ObjetivoFicha[]>('objetivos') ?? [];
+  const [novoTexto, setNovoTexto] = useState('');
+
+  const set = (arr: ObjetivoFicha[]) => setField('objetivos', arr);
+  const adicionar = () => {
+    if (!novoTexto.trim()) return;
+    set([...objetivos, { id: uid(), texto: novoTexto.trim(), concluido: false }]);
+    setNovoTexto('');
+  };
+  const concluidos = objetivos.filter((o) => o.concluido).length;
+
+  return (
+    <Card>
+      <SectionTitle
+        right={
+          objetivos.length > 0 ? (
+            <Label style={{ marginBottom: 0 }}>
+              {concluidos}/{objetivos.length} concluídos
+            </Label>
+          ) : undefined
+        }>
+        Objetivos e Checklist
+      </SectionTitle>
+      {!ro ? (
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10, alignItems: 'center' }}>
+          <TextInput
+            value={novoTexto}
+            onChangeText={setNovoTexto}
+            onSubmitEditing={adicionar}
+            placeholder="Novo objetivo ou missão pessoal..."
+            placeholderTextColor={t.textSecondary}
+            style={[
+              styles.searchInput,
+              { flex: 1, borderColor: t.border, backgroundColor: t.input, color: t.text },
+            ]}
+          />
+          <Button title="Adicionar" compact disabled={!novoTexto.trim()} onPress={adicionar} />
+        </View>
+      ) : null}
+
+      {objetivos.length === 0 ? (
+        <Label>Anote objetivos pendentes do personagem para ir marcando conforme avança na campanha.</Label>
+      ) : (
+        <View style={{ gap: 6 }}>
+          {objetivos.map((obj) => (
+            <View
+              key={obj.id}
+              style={[
+                styles.objRow,
+                {
+                  borderColor: obj.concluido ? t.border : t.primary,
+                  backgroundColor: t.background,
+                  opacity: obj.concluido ? 0.65 : 1,
+                },
+              ]}>
+              <Pressable
+                disabled={ro}
+                onPress={() =>
+                  set(objetivos.map((o) => (o.id === obj.id ? { ...o, concluido: !o.concluido } : o)))
+                }
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons
+                  name={obj.concluido ? 'checkbox' : 'square-outline'}
+                  size={20}
+                  color={obj.concluido ? t.success : t.primary}
+                />
+                <Txt
+                  style={{
+                    flex: 1,
+                    fontSize: 14,
+                    textDecorationLine: obj.concluido ? 'line-through' : 'none',
+                  }}>
+                  {obj.texto}
+                </Txt>
+              </Pressable>
+              {!ro ? (
+                <IconButton
+                  name="trash-outline"
+                  size={18}
+                  color={t.danger}
+                  onPress={() => set(objetivos.filter((o) => o.id !== obj.id))}
+                />
+              ) : null}
+            </View>
+          ))}
+        </View>
+      )}
+    </Card>
+  );
+}
+
 function DiarioCard() {
   const t = useTheme();
   const ro = useReadOnly();
   const diario = useField<NotaSessao[]>('diario') ?? [];
   const [abertoId, setAbertoId] = useState<string | null>(null);
+  const [buscaDiario, setBuscaDiario] = useState('');
 
   const set = (arr: NotaSessao[]) => setField('diario', arr);
   const adicionar = () => {
@@ -72,6 +167,15 @@ function DiarioCard() {
   const edita = (id: string, patch: Partial<NotaSessao>) =>
     set(diario.map((n) => (n.id === id ? { ...n, ...patch } : n)));
 
+  const termo = buscaDiario.trim().toLowerCase();
+  const diarioFiltrado = termo
+    ? diario.filter(
+        (n) =>
+          (n.titulo || '').toLowerCase().includes(termo) ||
+          (n.texto || '').toLowerCase().includes(termo),
+      )
+    : diario;
+
   return (
     <Card>
       <SectionTitle
@@ -80,12 +184,31 @@ function DiarioCard() {
             <IconButton name="add-circle" size={26} color={t.primary} onPress={adicionar} />
           )
         }>
-        Diário de Sessões & Missões
+        Diário de Sessões e Missões
       </SectionTitle>
+      {diario.length > 0 ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+          <TextInput
+            value={buscaDiario}
+            onChangeText={setBuscaDiario}
+            placeholder="Buscar no diário por palavra-chave..."
+            placeholderTextColor={t.textSecondary}
+            style={[
+              styles.searchInput,
+              { flex: 1, borderColor: t.border, backgroundColor: t.input, color: t.text },
+            ]}
+          />
+          {buscaDiario ? (
+            <IconButton name="close-circle" size={18} color={t.textSecondary} onPress={() => setBuscaDiario('')} />
+          ) : null}
+        </View>
+      ) : null}
       {diario.length === 0 ? (
         <Label>Toque em + para criar anotações organizadas por sessão, NPCs ou Quests.</Label>
+      ) : diarioFiltrado.length === 0 ? (
+        <Label>{`Nenhuma anotação encontrada para "${buscaDiario}".`}</Label>
       ) : null}
-      {diario.map((nota) => {
+      {diarioFiltrado.map((nota) => {
         const open = abertoId === nota.id;
         return (
           <View key={nota.id} style={[styles.notaBox, { borderColor: t.border, backgroundColor: t.background }]}>
@@ -196,6 +319,7 @@ export default function LoreScreen() {
           <Card>
             <FieldText path="lore.historia" label="História do Personagem" multiline />
           </Card>
+          <ObjetivosCard />
           <DiarioCard />
           <Card>
             <FieldText path="lore.aliados" label="Aliados e Organizações" multiline />
@@ -235,4 +359,14 @@ const styles = StyleSheet.create({
   notaBox: { borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 },
   notaHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   notaInput: { borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 15, minHeight: 90, textAlignVertical: 'top', marginTop: 6 },
+  searchInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14 },
+  objRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
 });

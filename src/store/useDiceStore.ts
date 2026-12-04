@@ -6,6 +6,7 @@ import {
   atualizarIniciativasMesa,
   atualizarLootMesa,
   atualizarPistasMesa,
+  atualizarSussurrosMesa,
   coletarLootTransacional,
   DadosMesa,
   definirMestreMesa,
@@ -14,6 +15,7 @@ import {
   ouvirMesa,
   PistaMesaItem,
   registrarRolagemNaMesa,
+  SussurroMesaItem,
 } from '@/services/mesa';
 import { dispararEfeitoDado } from '@/utils/efeitosDados';
 
@@ -64,16 +66,22 @@ interface DiceState {
     valor: number,
     opcoesMonstro?: { ehMonstro?: boolean; pvTotal?: number; ca?: number },
   ) => Promise<void>;
+  adicionarLoteIniciativaMesa: (
+    itens: { nome: string; valor: number; ehMonstro?: boolean; pvTotal?: number; ca?: number }[],
+  ) => Promise<void>;
   alterarPvIniciativaMesa: (id: string, delta: number) => Promise<void>;
   removerIniciativaMesa: (id: string) => Promise<void>;
   avancarTurnoMesa: () => Promise<void>;
   limparIniciativasMesa: () => Promise<void>;
   adicionarLootNaMesa: (novo: Omit<LootMesaItem, 'id' | 'criadoEm'>) => Promise<void>;
+  adicionarLoteLootMesa: (novos: Omit<LootMesaItem, 'id' | 'criadoEm'>[]) => Promise<void>;
   marcarLootColetado: (lootId: string, personagemNome: string) => Promise<void>;
   limparLootColetados: () => Promise<void>;
   adicionarPistaNaMesa: (nova: Omit<PistaMesaItem, 'id' | 'criadoEm'>) => Promise<void>;
   alternarRevelacaoPistaMesa: (pistaId: string) => Promise<void>;
   removerPistaMesa: (pistaId: string) => Promise<void>;
+  enviarSussurroMesa: (novo: Omit<SussurroMesaItem, 'id' | 'criadoEm'>) => Promise<void>;
+  removerSussurroMesa: (sussurroId: string) => Promise<void>;
   rolarD20: (
     titulo: string,
     bonus: number,
@@ -218,6 +226,25 @@ export const useDiceStore = create<DiceState>((set, get) => {
       await atualizarIniciativasMesa(codigoMesa, ordenadas, novoTurno);
     },
 
+    adicionarLoteIniciativaMesa: async (itens) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa || itens.length === 0) return;
+      const novos: IniciativaItem[] = itens.map((it) => ({
+        id: Math.random().toString(36).slice(2, 9),
+        nome: it.nome.trim(),
+        valor: it.valor,
+        ...(it.ehMonstro ? { ehMonstro: true } : {}),
+        ...(it.pvTotal !== undefined ? { pvTotal: it.pvTotal, pvAtual: it.pvTotal } : {}),
+        ...(it.ca !== undefined ? { ca: it.ca } : {}),
+      }));
+      const idAtivo = dadosMesa.iniciativas[dadosMesa.turnoIdx]?.id;
+      const ordenadas = [...dadosMesa.iniciativas, ...novos].sort((a, b) => b.valor - a.valor);
+      const novoTurno = idAtivo
+        ? Math.max(0, ordenadas.findIndex((i) => i.id === idAtivo))
+        : dadosMesa.turnoIdx;
+      await atualizarIniciativasMesa(codigoMesa, ordenadas, novoTurno);
+    },
+
     alterarPvIniciativaMesa: async (id, delta) => {
       const { codigoMesa, dadosMesa } = get();
       if (!codigoMesa || !dadosMesa) return;
@@ -270,6 +297,18 @@ export const useDiceStore = create<DiceState>((set, get) => {
       await atualizarLootMesa(codigoMesa, [item, ...(dadosMesa.loot ?? [])]);
     },
 
+    adicionarLoteLootMesa: async (novos) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa || novos.length === 0) return;
+      const agora = Date.now();
+      const criados: LootMesaItem[] = novos.map((n, idx) => ({
+        ...n,
+        id: Math.random().toString(36).slice(2, 9),
+        criadoEm: agora + idx,
+      }));
+      await atualizarLootMesa(codigoMesa, [...criados, ...(dadosMesa.loot ?? [])]);
+    },
+
     marcarLootColetado: async (lootId, personagemNome) => {
       const { codigoMesa } = get();
       if (!codigoMesa) return;
@@ -310,6 +349,27 @@ export const useDiceStore = create<DiceState>((set, get) => {
       if (!codigoMesa || !dadosMesa) return;
       const novas = (dadosMesa.pistas ?? []).filter((p) => p.id !== pistaId);
       await atualizarPistasMesa(codigoMesa, novas);
+    },
+
+    enviarSussurroMesa: async (novo) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa || !novo.texto.trim() || !novo.paraNome.trim()) return;
+      const item: SussurroMesaItem = {
+        id: Math.random().toString(36).slice(2, 9),
+        ...(novo.paraUid ? { paraUid: novo.paraUid } : {}),
+        paraNome: novo.paraNome.trim(),
+        remetenteNome: novo.remetenteNome.trim() || 'Mestre',
+        texto: novo.texto.trim(),
+        criadoEm: Date.now(),
+      };
+      await atualizarSussurrosMesa(codigoMesa, [item, ...(dadosMesa.sussurros ?? [])]);
+    },
+
+    removerSussurroMesa: async (sussurroId) => {
+      const { codigoMesa, dadosMesa } = get();
+      if (!codigoMesa || !dadosMesa) return;
+      const novos = (dadosMesa.sussurros ?? []).filter((s) => s.id !== sussurroId);
+      await atualizarSussurrosMesa(codigoMesa, novos);
     },
 
     rolarD20: (titulo, bonus, modo = 'normal', opcoes) => {
