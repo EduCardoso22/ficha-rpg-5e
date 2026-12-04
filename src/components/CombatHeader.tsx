@@ -89,6 +89,7 @@ export function CombatHeader() {
   const condicoes = useField<string[]>('condicoes') ?? [];
   const exaustao = useField<number>('exaustao') ?? 0;
 
+  const [editaPv, setEditaPv] = useState(false);
   const [editaCa, setEditaCa] = useState(false);
   const [editaIni, setEditaIni] = useState(false);
   const [modalStatus, setModalStatus] = useState(false);
@@ -137,18 +138,33 @@ export function CombatHeader() {
         <View style={isDesktop ? { flex: 1.1 } : undefined}>
           <View style={styles.pvRow}>
             <BotaoPv icone="remove" cor={t.danger} compact={!isDesktop} disabled={ro} onPress={() => alterarPv(-1)} onLongPress={() => alterarPv(-5)} />
-            <View style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
-              <Label style={{ marginBottom: 0 }}>Pontos de Vida</Label>
+            <Pressable
+              disabled={ro}
+              onPress={() => setEditaPv(true)}
+              style={({ pressed }) => [
+                {
+                  flex: 1,
+                  alignItems: 'center',
+                  minWidth: 0,
+                  borderRadius: 12,
+                  paddingVertical: 2,
+                  backgroundColor: pressed ? t.backgroundSelected : 'transparent',
+                },
+              ]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Label style={{ marginBottom: 0 }}>Pontos de Vida</Label>
+                {!ro ? <Ionicons name="create-outline" size={11} color={t.textSecondary} /> : null}
+              </View>
               <Text style={{ color: corPv, fontFamily: Fonts.mono, fontSize: isDesktop ? 34 : 28, fontWeight: '900', lineHeight: isDesktop ? 40 : 33 }}>
                 {pv.atual}
                 <Text style={{ color: t.textSecondary, fontSize: isDesktop ? 18 : 16, fontWeight: '700' }}>/{pv.total}</Text>
               </Text>
               {pv.temp > 0 ? <Text style={{ color: t.primary, fontWeight: '700', fontSize: 11.5 }}>+{pv.temp} temp.</Text> : null}
-            </View>
+            </Pressable>
             <BotaoPv icone="add" cor={t.success} compact={!isDesktop} disabled={ro} onPress={() => alterarPv(1)} onLongPress={() => alterarPv(5)} />
           </View>
           <View style={[styles.barra, { backgroundColor: t.backgroundSelected }]}>
-            <View style={{ width: `${Math.min(100, razao * 100)}%`, height: '100%', backgroundColor: corPv }} />
+            <View style={{ width: `${Math.max(0, Math.min(100, razao * 100))}%`, height: '100%', backgroundColor: corPv }} />
           </View>
         </View>
 
@@ -249,6 +265,90 @@ export function CombatHeader() {
           </Text>
         </Pressable>
       </View>
+
+      {/* Modal de Edição de Pontos de Vida (Máxima, Atual e Temporária) */}
+      <Modal visible={editaPv} transparent animationType="fade" onRequestClose={() => setEditaPv(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => setEditaPv(false)}>
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[styles.modalCard, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+            <SectionTitle>Editar Pontos de Vida</SectionTitle>
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Label>Vida Máxima</Label>
+                <NumInput
+                  value={pv.total}
+                  min={1}
+                  max={9999}
+                  editable={!ro}
+                  onChange={(novoTotal) => {
+                    setField('pv.total', novoTotal);
+                    if (pv.atual > novoTotal) {
+                      setField('pv.atual', novoTotal);
+                    }
+                  }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Label>Vida Atual</Label>
+                <NumInput
+                  value={pv.atual}
+                  min={0}
+                  max={Math.max(pv.total, 9999)}
+                  editable={!ro}
+                  onChange={(n) => setField('pv.atual', Math.min(n, pv.total))}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Label>PV Temp.</Label>
+                <NumInput
+                  value={pv.temp}
+                  min={0}
+                  max={999}
+                  editable={!ro}
+                  onChange={(n) => setField('pv.temp', n)}
+                />
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+              {[-10, -5, 5, 10].map((d) => (
+                <Pressable
+                  key={d}
+                  disabled={ro}
+                  onPress={() => alterarPv(d)}
+                  style={[
+                    styles.statusChip,
+                    {
+                      flex: 1,
+                      justifyContent: 'center',
+                      borderColor: d < 0 ? t.danger : t.success,
+                      backgroundColor: t.backgroundSelected,
+                    },
+                  ]}>
+                  <Txt mono bold style={{ color: d < 0 ? t.danger : t.success, fontSize: 13 }}>
+                    {d > 0 ? `+${d}` : d}
+                  </Txt>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+              <Button
+                title="Encher PV"
+                icon="heart-outline"
+                variant="ghost"
+                compact
+                style={{ flex: 1 }}
+                disabled={ro || pv.atual === pv.total}
+                onPress={() => setField('pv.atual', pv.total)}
+              />
+              <Button title="Concluir" compact style={{ flex: 1 }} onPress={() => setEditaPv(false)} />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Modal de Calculo Automatico ou Manual de Classe de Armadura */}
       <Modal visible={editaCa} transparent animationType="fade" onRequestClose={() => setEditaCa(false)}>
