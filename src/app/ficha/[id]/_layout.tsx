@@ -189,8 +189,11 @@ export default function FichaLayout() {
       {!isDesktop ? subTabs : null}
 
       <Tabs
+        detachInactiveScreens={Platform.OS !== 'web'}
         screenOptions={{
           headerShown: false,
+          freezeOnBlur: false,
+          lazy: Platform.OS !== 'web',
           tabBarStyle: { display: 'none' },
         }}>
         <Tabs.Screen name="index" options={{ title: 'Principal' }} />

@@ -22,6 +22,14 @@ interface ListState {
 }
 
 let unsubs: Unsubscribe[] = [];
+let loadingTimeout: ReturnType<typeof setTimeout> | null = null;
+
+function limparTimeout() {
+  if (loadingTimeout) {
+    clearTimeout(loadingTimeout);
+    loadingTimeout = null;
+  }
+}
 
 export const useFichasListStore = create<ListState>((set, get) => ({
   minhas: [],
@@ -30,6 +38,7 @@ export const useFichasListStore = create<ListState>((set, get) => ({
   error: null,
   start: (uid, email) => {
     unsubs.forEach((u) => u());
+    limparTimeout();
     set({ loading: true, error: null });
     if (uid === LOCAL_GUEST_UID) {
       unsubs = [
@@ -48,7 +57,18 @@ export const useFichasListStore = create<ListState>((set, get) => ({
       })
       .catch(() => {});
 
+    // Protecao contra loading infinito caso a rede ou proxy bloqueie o primeiro snapshot
+    loadingTimeout = setTimeout(() => {
+      if (get().loading) {
+        set({
+          loading: false,
+          error: 'A conexão com o banco demorou muito para responder. Verifique sua internet e recarregue a página.',
+        });
+      }
+    }, 10_000);
+
     const onError = (e: Error) => {
+      limparTimeout();
       // Se ja hidratou fichas do cache offline, mantem a lista visivel sem travar a tela
       if (get().minhas.length > 0) {
         set({ loading: false });
@@ -60,6 +80,7 @@ export const useFichasListStore = create<ListState>((set, get) => ({
       ouvirMinhasFichas(
         uid,
         (minhas) => {
+          limparTimeout();
           set({ minhas, loading: false, error: null });
           void AsyncStorage.setItem(cacheKey, JSON.stringify(minhas)).catch(() => {});
         },
@@ -69,6 +90,7 @@ export const useFichasListStore = create<ListState>((set, get) => ({
     ];
   },
   stop: () => {
+    limparTimeout();
     unsubs.forEach((u) => u());
     unsubs = [];
     set({ minhas: [], compartilhadas: [], loading: true });

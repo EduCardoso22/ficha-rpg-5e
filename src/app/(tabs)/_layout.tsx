@@ -1,6 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Tabs, router, usePathname } from 'expo-router';
-import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { UserMenuButton } from '@/components/UserMenuButton';
@@ -115,8 +115,11 @@ export default function MainTabsLayout() {
       </View>
 
       <Tabs
+        detachInactiveScreens={Platform.OS !== 'web'}
         screenOptions={{
           headerShown: false,
+          freezeOnBlur: false,
+          lazy: Platform.OS !== 'web',
           tabBarStyle: isDesktop
             ? { display: 'none' }
             : {

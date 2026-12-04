@@ -2,13 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 // @ts-expect-error getReactNativePersistence only exists in the react-native bundle (Metro resolves it at runtime)
 import { Auth, getAuth, getReactNativePersistence, initializeAuth } from 'firebase/auth';
-import {
-  Firestore,
-  getFirestore,
-  initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-} from 'firebase/firestore';
+import { Firestore, getFirestore, initializeFirestore } from 'firebase/firestore';
 import { Platform } from 'react-native';
 
 // Preencha no arquivo .env.local (veja .env.example)
@@ -38,9 +32,11 @@ function createAuth(): Auth {
 function createDb(): Firestore {
   if (Platform.OS === 'web') {
     try {
+      // Usa auto-deteccao de long-polling na Web e evita travamentos de lock do IndexedDB multi-aba;
+      // o cache offline ja e mantido diretamente em localStorage/CacheStorage pelas stores e 5etools.
       return initializeFirestore(app, {
         ignoreUndefinedProperties: true,
-        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+        experimentalAutoDetectLongPolling: true,
       });
     } catch {
       return getFirestore(app);

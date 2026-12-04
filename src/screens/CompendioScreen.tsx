@@ -344,6 +344,7 @@ export default function CompendioScreen() {
   const loading = !erro && dadosAtuais === null;
 
   const fontesDisponiveis = useMemo(() => {
+    const prioridade = ['PHB', 'XPHB', 'XGE', 'TCE', 'DMG', 'MM', 'MPMM'];
     const lista = (dadosAtuais ?? []) as { source: string }[];
     const cont = new Map<string, number>();
     for (const item of lista) {
@@ -352,6 +353,9 @@ export default function CompendioScreen() {
     }
     return [...cont.keys()]
       .sort((a, b) => {
+        const pa = prioridade.indexOf(a);
+        const pb = prioridade.indexOf(b);
+        if (pa !== -1 || pb !== -1) return (pa === -1 ? 99 : pa) - (pb === -1 ? 99 : pb);
         const aKnown = a in NOMES_LIVROS ? 0 : 1;
         const bKnown = b in NOMES_LIVROS ? 0 : 1;
         return aKnown - bKnown || a.localeCompare(b);
@@ -564,75 +568,91 @@ export default function CompendioScreen() {
           </TutorialTarget>
 
           {mostrarFiltros ? (
-            <View style={{ gap: 6, paddingVertical: 4 }}>
+            <ScrollView
+              nestedScrollEnabled
+              showsVerticalScrollIndicator={false}
+              style={{ maxHeight: isDesktop ? 230 : 210 }}
+              contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
               {fontesDisponiveis.length > 0 ? (
-                <View style={styles.filterWrap}>
-                  <FilterChip label="Todos os Livros" ativo={fonte === null} onPress={() => setFonte(null)} />
-                  {fontesDisponiveis.map((f) => (
-                    <FilterChip
-                      key={f}
-                      label={NOMES_LIVROS[f] ?? f}
-                      ativo={fonte === f}
-                      onPress={() => setFonte(fonte === f ? null : f)}
-                    />
-                  ))}
+                <View style={{ gap: 4 }}>
+                  <Label style={{ marginBottom: 0, fontSize: 10 }}>Livros</Label>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                    <FilterChip label="Todos os Livros" ativo={fonte === null} onPress={() => setFonte(null)} />
+                    {fontesDisponiveis.map((f) => (
+                      <FilterChip
+                        key={f}
+                        label={NOMES_LIVROS[f] ?? f}
+                        ativo={fonte === f}
+                        onPress={() => setFonte(fonte === f ? null : f)}
+                      />
+                    ))}
+                  </ScrollView>
                 </View>
               ) : null}
 
               {aba === 'magias' ? (
                 <>
-                  <View style={styles.filterWrap}>
-                    <FilterChip
-                      label="Todos os Níveis"
-                      ativo={filtroNivelMagia === null}
-                      onPress={() => setFiltroNivelMagia(null)}
-                    />
-                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                  <View style={{ gap: 4 }}>
+                    <Label style={{ marginBottom: 0, fontSize: 10 }}>Círculo / Nível</Label>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                       <FilterChip
-                        key={n}
-                        label={n === 0 ? 'Truque' : `Nv ${n}`}
-                        ativo={filtroNivelMagia === n}
-                        onPress={() => setFiltroNivelMagia(filtroNivelMagia === n ? null : n)}
+                        label="Todos"
+                        ativo={filtroNivelMagia === null}
+                        onPress={() => setFiltroNivelMagia(null)}
                       />
-                    ))}
+                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                        <FilterChip
+                          key={n}
+                          label={n === 0 ? 'Truque' : `Nv ${n}`}
+                          ativo={filtroNivelMagia === n}
+                          onPress={() => setFiltroNivelMagia(filtroNivelMagia === n ? null : n)}
+                        />
+                      ))}
+                    </ScrollView>
                   </View>
 
-                  <View style={styles.filterWrap}>
-                    <FilterChip
-                      label="Todas as Classes"
-                      ativo={filtroClasseMagia === null}
-                      onPress={() => setFiltroClasseMagia(null)}
-                    />
-                    {CLASSES_MAGIA.map((c) => (
+                  <View style={{ gap: 4 }}>
+                    <Label style={{ marginBottom: 0, fontSize: 10 }}>Classe</Label>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                       <FilterChip
-                        key={c}
-                        label={c}
-                        ativo={filtroClasseMagia === c}
-                        onPress={() => setFiltroClasseMagia(filtroClasseMagia === c ? null : c)}
+                        label="Todas"
+                        ativo={filtroClasseMagia === null}
+                        onPress={() => setFiltroClasseMagia(null)}
                       />
-                    ))}
+                      {CLASSES_MAGIA.map((c) => (
+                        <FilterChip
+                          key={c}
+                          label={c}
+                          ativo={filtroClasseMagia === c}
+                          onPress={() => setFiltroClasseMagia(filtroClasseMagia === c ? null : c)}
+                        />
+                      ))}
+                    </ScrollView>
                   </View>
 
-                  <View style={styles.filterWrap}>
-                    <FilterChip
-                      label="Todas as Escolas"
-                      ativo={filtroEscolaMagia === null}
-                      onPress={() => setFiltroEscolaMagia(null)}
-                    />
-                    {Object.entries(ESCOLAS).map(([k, v]) => (
+                  <View style={{ gap: 4 }}>
+                    <Label style={{ marginBottom: 0, fontSize: 10 }}>Escola</Label>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                       <FilterChip
-                        key={k}
-                        label={v}
-                        ativo={filtroEscolaMagia === k}
-                        onPress={() => setFiltroEscolaMagia(filtroEscolaMagia === k ? null : k)}
+                        label="Todas"
+                        ativo={filtroEscolaMagia === null}
+                        onPress={() => setFiltroEscolaMagia(null)}
                       />
-                    ))}
+                      {Object.entries(ESCOLAS).map(([k, v]) => (
+                        <FilterChip
+                          key={k}
+                          label={v}
+                          ativo={filtroEscolaMagia === k}
+                          onPress={() => setFiltroEscolaMagia(filtroEscolaMagia === k ? null : k)}
+                        />
+                      ))}
+                    </ScrollView>
                   </View>
                 </>
               ) : null}
 
               {aba === 'racas' ? (
-                <View style={styles.filterWrap}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                   <FilterChip label="Qualquer Desloc." ativo={filtroDesloc === null} onPress={() => setFiltroDesloc(null)} />
                   <FilterChip
                     label="9 m (Padrão)"
@@ -649,11 +669,11 @@ export default function CompendioScreen() {
                     ativo={filtroDesloc === 'lento'}
                     onPress={() => setFiltroDesloc(filtroDesloc === 'lento' ? null : 'lento')}
                   />
-                </View>
+                </ScrollView>
               ) : null}
 
               {aba === 'classes' ? (
-                <View style={styles.filterWrap}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                   <FilterChip label="Todos os Dados" ativo={filtroHd === null} onPress={() => setFiltroHd(null)} />
                   {[6, 8, 10, 12].map((d) => (
                     <FilterChip
@@ -673,11 +693,11 @@ export default function CompendioScreen() {
                     ativo={filtroConj === 'nao'}
                     onPress={() => setFiltroConj(filtroConj === 'nao' ? null : 'nao')}
                   />
-                </View>
+                </ScrollView>
               ) : null}
 
               {aba === 'itens' ? (
-                <View style={styles.filterWrap}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                   <FilterChip label="Todas as Raridades" ativo={filtroRaridade === null} onPress={() => setFiltroRaridade(null)} />
                   {RARIDADES.map((r) => (
                     <FilterChip
@@ -687,9 +707,9 @@ export default function CompendioScreen() {
                       onPress={() => setFiltroRaridade(filtroRaridade === r.id ? null : r.id)}
                     />
                   ))}
-                </View>
+                </ScrollView>
               ) : null}
-            </View>
+            </ScrollView>
           ) : null}
 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -1023,6 +1043,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   search: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 10 },
-  filterWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  filterRow: { flexDirection: 'row', gap: 6, paddingRight: 8 },
   chip: { borderWidth: 1.5, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 5 },
 });

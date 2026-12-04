@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -89,9 +90,13 @@ export default function BuscaMagiasScreen({ nivelInicial }: { nivelInicial?: num
   };
 
   const fontesDisponiveis = useMemo(() => {
+    const prioridade = ['PHB', 'XPHB', 'XGE', 'TCE', 'DMG', 'MM', 'MPMM'];
     const set = new Set<string>();
     for (const s of magias) set.add(s.source.toUpperCase());
     return [...set].sort((a, b) => {
+      const pa = prioridade.indexOf(a);
+      const pb = prioridade.indexOf(b);
+      if (pa !== -1 || pb !== -1) return (pa === -1 ? 99 : pa) - (pb === -1 ? 99 : pb);
       const aKnown = a in NOMES_LIVROS ? 0 : 1;
       const bKnown = b in NOMES_LIVROS ? 0 : 1;
       return aKnown - bKnown || a.localeCompare(b);
@@ -181,45 +186,61 @@ export default function BuscaMagiasScreen({ nivelInicial }: { nivelInicial?: num
           </View>
 
           {mostrarFiltros ? (
-            <View style={{ gap: 6, paddingVertical: 4 }}>
-              <View style={styles.filterWrap}>
-                <Chip label="Todos os Livros" ativo={fonte === null} onPress={() => setFonte(null)} />
-                {fontesDisponiveis.map((f) => (
-                  <Chip
-                    key={f}
-                    label={NOMES_LIVROS[f] ?? f}
-                    ativo={fonte === f}
-                    onPress={() => setFonte(fonte === f ? null : f)}
-                  />
-                ))}
+            <ScrollView
+              nestedScrollEnabled
+              showsVerticalScrollIndicator={false}
+              style={{ maxHeight: 210 }}
+              contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+              <View style={{ gap: 4 }}>
+                <Label style={{ marginBottom: 0, fontSize: 10 }}>Livros</Label>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  <Chip label="Todos os Livros" ativo={fonte === null} onPress={() => setFonte(null)} />
+                  {fontesDisponiveis.map((f) => (
+                    <Chip
+                      key={f}
+                      label={NOMES_LIVROS[f] ?? f}
+                      ativo={fonte === f}
+                      onPress={() => setFonte(fonte === f ? null : f)}
+                    />
+                  ))}
+                </ScrollView>
               </View>
 
-              <View style={styles.filterWrap}>
-                <Chip label="Todos os Níveis" ativo={nivel === null} onPress={() => setNivel(null)} />
-                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-                  <Chip
-                    key={n}
-                    label={n === 0 ? 'Truque' : `Nv ${n}`}
-                    ativo={nivel === n}
-                    onPress={() => setNivel(nivel === n ? null : n)}
-                  />
-                ))}
+              <View style={{ gap: 4 }}>
+                <Label style={{ marginBottom: 0, fontSize: 10 }}>Círculo / Nível</Label>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  <Chip label="Todos" ativo={nivel === null} onPress={() => setNivel(null)} />
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                    <Chip
+                      key={n}
+                      label={n === 0 ? 'Truque' : `Nv ${n}`}
+                      ativo={nivel === n}
+                      onPress={() => setNivel(nivel === n ? null : n)}
+                    />
+                  ))}
+                </ScrollView>
               </View>
 
-              <View style={styles.filterWrap}>
-                <Chip label="Todas as Classes" ativo={classe === null} onPress={() => setClasse(null)} />
-                {CLASSES_BASE.map((c) => (
-                  <Chip key={c} label={c} ativo={classe === c} onPress={() => setClasse(classe === c ? null : c)} />
-                ))}
+              <View style={{ gap: 4 }}>
+                <Label style={{ marginBottom: 0, fontSize: 10 }}>Classe</Label>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  <Chip label="Todas" ativo={classe === null} onPress={() => setClasse(null)} />
+                  {CLASSES_BASE.map((c) => (
+                    <Chip key={c} label={c} ativo={classe === c} onPress={() => setClasse(classe === c ? null : c)} />
+                  ))}
+                </ScrollView>
               </View>
 
-              <View style={styles.filterWrap}>
-                <Chip label="Todas as Escolas" ativo={escola === null} onPress={() => setEscola(null)} />
-                {Object.entries(ESCOLAS).map(([k, v]) => (
-                  <Chip key={k} label={v} ativo={escola === k} onPress={() => setEscola(escola === k ? null : k)} />
-                ))}
+              <View style={{ gap: 4 }}>
+                <Label style={{ marginBottom: 0, fontSize: 10 }}>Escola</Label>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  <Chip label="Todas" ativo={escola === null} onPress={() => setEscola(null)} />
+                  {Object.entries(ESCOLAS).map(([k, v]) => (
+                    <Chip key={k} label={v} ativo={escola === k} onPress={() => setEscola(escola === k ? null : k)} />
+                  ))}
+                </ScrollView>
               </View>
-            </View>
+            </ScrollView>
           ) : null}
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -332,7 +353,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
-  filterWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  filterRow: { flexDirection: 'row', gap: 6, paddingRight: 8 },
   chip: { borderWidth: 1.5, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 5 },
   item: { borderBottomWidth: StyleSheet.hairlineWidth },
   itemHead: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 8 },
